@@ -1,4 +1,4 @@
-ora?// Abordagens: leads para quem uma pessoa da equipe enviou mensagem, por dia e
+// Abordagens: leads para quem uma pessoa da equipe enviou mensagem, por dia e
 // por pessoa. Os dados vêm de /api/abordagens (uma linha por lead, dia e
 // pessoa); o filtro por pessoa e por campanha é feito aqui, sem nova consulta.
 
