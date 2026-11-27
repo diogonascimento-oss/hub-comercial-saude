@@ -102,6 +102,7 @@ Indicadores que dependem das etiquetas aplicadas pela automação: reuniões con
 - Reuniões em aberto, sem desfecho registrado.
 - Relação de leads do período, com busca e exportação em CSV.
 - Exportação do histórico completo de movimentações, em CSV ou HTML, com ou sem os dados de campanha.
+- **Abordagens no período** (abaixo dos indicadores): leads para quem uma pessoa da equipe enviou mensagem de chat, por dia e por pessoa, com lista e CSV por dia. O lead conta uma vez por dia, mesmo que a conversa seja de outro dia, e uma só vez no total do período; o dia vale no horário de Recife. A pessoa é o **autor da mensagem no Kommo** (`created_by`), não o número de WhatsApp. Mensagens sem autor (robô, automação ou número compartilhado) não entram na conta e são mostradas em aviso. Ligações não são contadas, porque o hub não lê esses eventos. A rota é `/api/abordagens` (período de até 62 dias).
 
 ### 3.7 Tráfego e campanhas
 

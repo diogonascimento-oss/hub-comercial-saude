@@ -30,6 +30,7 @@ import {
 import * as kommo from "./kommo.js";
 import * as google from "./google.js";
 import { mensagensDosEventos, resumirMensagens } from "./mensagens.js";
+import { abordagensDosEventos } from "./abordagens.js";
 import { montarMapeamento, nomeDaEtapa, resolverEtapa } from "./mapeamento.js";
 import { nomeOficialDoResponsavel, numeroDoTexto, normalizarLeads, normalizarEvento, aplicarCorrecoes, idsCorrigidosParaDentroDoPeriodo, aplicarDatasDeCriacao, extrairNome, extrairTelefone, chaveDoTelefone, camposDeOrigemEquivalentes } from "./leads.js";
 import { diasDeCalendario, calcularEscopo, etapasParaInterface, reunioesDoLead } from "./metricas.js";
@@ -2311,6 +2312,49 @@ app.get("/api/mensagens/sem-resposta", async (req, res) => {
     res.json({ horas, total: aguardando.length, leads: aguardando });
   } catch (erro) {
     responderErro(res, erro, "Falha ao verificar as mensagens sem resposta");
+  }
+});
+
+// Abordagens: leads para quem uma pessoa da equipe enviou mensagem no período,
+// por dia (horário de Recife) e por pessoa. Cada consulta vai buscar as
+// mensagens enviadas do período; o resultado fica um minuto em memória.
+const cacheAbordagens = new Map();
+app.get("/api/abordagens", async (req, res) => {
+  const periodo = lerPeriodo(req);
+  if (!periodo) return res.status(400).json({ error: "Informe inicio e fim (AAAA-MM-DD)." });
+  if (periodo.ateTs - periodo.deTs > 62 * 86400) return res.status(400).json({ error: "Para as abordagens, escolha um período de até 62 dias." });
+  try {
+    const chave = `${periodo.deTs}-${periodo.ateTs}`;
+    const guardado = cacheAbordagens.get(chave);
+    if (guardado && guardado.ate > Date.now()) return res.json(guardado.valor);
+    const consulta = { desdeTs: periodo.deTs, ateTs: periodo.ateTs, tipos: "outgoing_chat_message" };
+    const [{ leads }, doLead, doContato, usuarios] = await Promise.all([
+      obterLeads(),
+      kommo.listarEventosDeMensagem("leads", consulta),
+      kommo.listarEventosDeMensagem("contacts", consulta),
+      nomesDosUsuarios(),
+    ]);
+    const porLead = new Map(leads.map((l) => [String(l.id), l]));
+    const leadDoContato = new Map();
+    for (const l of leads) if (l.contatoId && !leadDoContato.has(String(l.contatoId))) leadDoContato.set(String(l.contatoId), l);
+    const eventosPorLead = new Map();
+    const juntar = (lead, ev) => {
+      if (!lead) return;
+      if (!eventosPorLead.has(String(lead.id))) eventosPorLead.set(String(lead.id), []);
+      eventosPorLead.get(String(lead.id)).push(ev);
+    };
+    for (const ev of doLead) juntar(porLead.get(String(ev.entity_id)), ev);
+    for (const ev of doContato) juntar(leadDoContato.get(String(ev.entity_id)), ev);
+    const valor = {
+      inicio: periodo.inicio,
+      fim: periodo.fim,
+      ...abordagensDosEventos({ eventosPorLead, leadsPorId: porLead, deTs: periodo.deTs, ateTs: periodo.ateTs, nomesDosUsuarios: usuarios }),
+    };
+    cacheAbordagens.set(chave, { valor, ate: Date.now() + 60 * 1000 });
+    if (cacheAbordagens.size > 20) cacheAbordagens.delete(cacheAbordagens.keys().next().value);
+    res.json(valor);
+  } catch (erro) {
+    responderErro(res, erro, "Falha ao calcular as abordagens");
   }
 });
 

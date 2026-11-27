@@ -301,12 +301,14 @@ export async function listarUsuarios() {
 
 // Eventos de mensagem de chat (entrada e saída), sem o texto: o Kommo não
 // libera o conteúdo das conversas do WhatsApp pela API. entidade: "leads" ou
-// "contacts"; ids opcionais; desdeTs opcional.
-export function listarEventosDeMensagem(entidade, { ids = [], desdeTs = null } = {}) {
-  const params = { "filter[entity]": entidade, "filter[type]": "incoming_chat_message,outgoing_chat_message" };
+// "contacts"; ids opcionais; desdeTs e ateTs opcionais; tipos: entrada e saída
+// por padrão, ou só "outgoing_chat_message".
+export function listarEventosDeMensagem(entidade, { ids = [], desdeTs = null, ateTs = null, tipos = "incoming_chat_message,outgoing_chat_message" } = {}) {
+  const params = { "filter[entity]": entidade, "filter[type]": tipos };
   ids.forEach((id, i) => {
     params[`filter[entity_id][${i}]`] = id;
   });
   if (desdeTs) params["filter[created_at][from]"] = desdeTs;
+  if (ateTs) params["filter[created_at][to]"] = ateTs;
   return listarTudo("/events", "events", params);
 }

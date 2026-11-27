@@ -958,6 +958,7 @@ function renderizarEscopo() {
   renderizarPerdas();
   renderizarPendencias();
   if (typeof carregarForaDosFunis === "function") carregarForaDosFunis();
+  if (typeof carregarAbordagens === "function") carregarAbordagens();
   if (typeof carregarSemResposta === "function") carregarSemResposta(true);
   renderizarLeads();
   renderizarAcontecimentos();
