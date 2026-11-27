@@ -1,0 +1,480 @@
+diff --git a/README.md b/README.md
+index f7aaf1e..1aa7b4f 100644
+--- a/README.md
++++ b/README.md
+@@ -102,6 +102,7 @@ Indicadores que dependem das etiquetas aplicadas pela automação: reuniões con
+ - Reuniões em aberto, sem desfecho registrado.
+ - Relação de leads do período, com busca e exportação em CSV.
+ - Exportação do histórico completo de movimentações, em CSV ou HTML, com ou sem os dados de campanha.
++- **Abordagens no período** (abaixo dos indicadores): leads para quem uma pessoa da equipe enviou mensagem de chat, por dia e por pessoa, com lista e CSV por dia. O lead conta uma vez por dia, mesmo que a conversa seja de outro dia, e uma só vez no total do período; o dia vale no horário de Recife. A pessoa é o **autor da mensagem no Kommo** (`created_by`), não o número de WhatsApp. Mensagens sem autor (robô, automação ou número compartilhado) não entram na conta e são mostradas em aviso. Ligações não são contadas, porque o hub não lê esses eventos. A rota é `/api/abordagens` (período de até 62 dias).
+ 
+ ### 3.7 Tráfego e campanhas
+ 
+diff --git a/client/abordagens.js b/client/abordagens.js
+new file mode 100644
+index 0000000..aac796b
+--- /dev/null
++++ b/client/abordagens.js
+@@ -0,0 +1,152 @@
++// Abordagens: leads para quem uma pessoa da equipe enviou mensagem, por dia e
++// por pessoa. Os dados vêm de /api/abordagens (uma linha por lead, dia e
++// pessoa); o filtro por pessoa e por campanha é feito aqui, sem nova consulta.
++
++let abordagens = null;
++let chaveDasAbordagens = "";
++let carregandoAbordagens = false;
++
++const rotuloDoDia = (dia) =>
++  new Date(`${dia}T12:00:00-03:00`).toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" });
++
++// Registros do período, já filtrados pela campanha escolhida e, se pedido, pela pessoa.
++function registrosDasAbordagens(comPessoa = true) {
++  const pessoa = $("quemAbordou").value;
++  return abordagens.registros.filter(
++    (r) =>
++      (campanhaSelecionada === "TODAS" || abordagens.leads[r.leadId]?.campanha === campanhaSelecionada) &&
++      (!comPessoa || pessoa === "TODAS" || r.pessoa === pessoa),
++  );
++}
++
++async function carregarAbordagens(forcar = false) {
++  if (carregandoAbordagens) return;
++  const { inicio, fim } = periodoDoFiltro();
++  const chave = `${inicio}|${fim}|${dados?.geradoEm || ""}`;
++  if (abordagens && chave === chaveDasAbordagens && !forcar) return renderizarAbordagens();
++  carregandoAbordagens = true;
++  try {
++    abordagens = await chamarApi(`/api/abordagens?inicio=${inicio}&fim=${fim}`);
++    chaveDasAbordagens = chave;
++    const escolhida = $("quemAbordou").value || "TODAS";
++    $("quemAbordou").innerHTML =
++      `<option value="TODAS">Todas as pessoas</option>` +
++      abordagens.pessoas.map((p) => `<option value="${esc(p.nome)}">${esc(p.nome)}</option>`).join("");
++    $("quemAbordou").value = [...$("quemAbordou").options].some((o) => o.value === escolhida) ? escolhida : "TODAS";
++    renderizarAbordagens();
++  } catch (erro) {
++    abordagens = null;
++    $("corpoAbordagens").innerHTML = `<p class="text-[11px] text-negativo">${esc(erro.message)}</p>`;
++  } finally {
++    carregandoAbordagens = false;
++  }
++}
++
++function renderizarAbordagens() {
++  if (!abordagens) return;
++  const regs = registrosDasAbordagens();
++  const leadsAbordados = new Set(regs.map((r) => r.leadId));
++  const mensagens = regs.reduce((s, r) => s + r.mensagens, 0);
++
++  // Por dia: leads distintos de cada dia (com o filtro de pessoa).
++  const dias = new Map();
++  for (const r of regs) {
++    const d = dias.get(r.dia) || { leads: new Set(), mensagens: 0 };
++    d.leads.add(r.leadId);
++    d.mensagens += r.mensagens;
++    dias.set(r.dia, d);
++  }
++  // Por pessoa: ignora o filtro de pessoa, para comparar todos.
++  const pessoas = new Map();
++  for (const r of registrosDasAbordagens(false)) {
++    const p = pessoas.get(r.pessoa) || { leads: new Set(), mensagens: 0 };
++    p.leads.add(r.leadId);
++    p.mensagens += r.mensagens;
++    pessoas.set(r.pessoa, p);
++  }
++  // Onde os abordados estão hoje.
++  const situacao = { agendou: 0, desqualificado: 0, andamento: 0 };
++  for (const id of leadsAbordados) situacao[abordagens.leads[id].situacao]++;
++
++  const linhasDias = [...dias]
++    .map(
++      ([dia, d]) => `<tr class="border-t border-line"><td class="py-1 pr-3">${esc(rotuloDoDia(dia))}</td>
++        <td class="py-1 px-3 text-right">${numero(d.leads.size)}</td>
++        <td class="py-1 pl-3 text-right text-inkdim">${numero(d.mensagens)}</td></tr>`,
++    )
++    .join("");
++  const linhasPessoas = [...pessoas]
++    .sort((a, b) => b[1].leads.size - a[1].leads.size)
++    .map(
++      ([nome, p]) => `<tr class="border-t border-line"><td class="py-1 pr-3">${esc(nome)}</td>
++        <td class="py-1 px-3 text-right">${numero(p.leads.size)}</td>
++        <td class="py-1 pl-3 text-right text-inkdim">${numero(p.mensagens)}</td></tr>`,
++    )
++    .join("");
++  const sa = abordagens.semAutor;
++  const avisoSemAutor = !abordagens.total && sa.mensagens
++    ? `Nenhuma mensagem com autor foi encontrada, só ${numero(sa.mensagens)} sem autor (robô, automação ou número compartilhado). Se a equipe fala pelo celular com o mesmo número, o Kommo pode não registrar quem enviou, e nesse caso esta contagem não enxerga essas conversas.`
++    : sa.mensagens
++      ? `${numero(sa.mensagens)} mensagens de ${numero(sa.leads)} leads não têm autor (robô, automação ou número compartilhado) e não entram na conta.`
++      : "";
++
++  $("corpoAbordagens").innerHTML = `
++    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 items-start">
++      <div><p class="font-serif text-3xl font-semibold tabular text-ink">${numero(leadsAbordados.size)}</p><p class="rotulo mt-1">Leads abordados</p>
++        <p class="text-[10px] text-inkfaint">${numero(mensagens)} mensagens enviadas</p></div>
++      <div><p class="font-serif text-2xl font-semibold tabular text-positivo">${numero(situacao.agendou)}</p><p class="rotulo mt-1">Agendaram ou avançaram</p><p class="text-[10px] text-inkfaint">situação de hoje</p></div>
++      <div><p class="font-serif text-2xl font-semibold tabular text-negativo">${numero(situacao.desqualificado)}</p><p class="rotulo mt-1">Desqualificados</p><p class="text-[10px] text-inkfaint">situação de hoje</p></div>
++      <div><p class="font-serif text-2xl font-semibold tabular text-ink">${numero(situacao.andamento)}</p><p class="rotulo mt-1">Ainda em andamento</p><p class="text-[10px] text-inkfaint">situação de hoje</p></div>
++    </div>
++    ${avisoSemAutor ? `<p class="mt-3 text-[11px] text-goldbright leading-relaxed">${esc(avisoSemAutor)}</p>` : ""}
++    ${
++      regs.length
++        ? `<div class="mt-4 grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
++        <div class="overflow-x-auto"><p class="rotulo mb-1">Por dia</p>
++          <table class="w-full"><thead><tr class="text-[10px] text-inkdim uppercase"><th class="text-left font-normal pr-3">Dia</th><th class="text-right font-normal px-3">Leads abordados</th><th class="text-right font-normal pl-3">Mensagens</th></tr></thead>
++          <tbody>${linhasDias}</tbody></table>
++          <p class="mt-1 text-[10px] text-inkfaint">O mesmo lead abordado em dois dias aparece nos dois, e conta uma vez no total do período.</p></div>
++        <div class="overflow-x-auto"><p class="rotulo mb-1">Por pessoa</p>
++          <table class="w-full"><thead><tr class="text-[10px] text-inkdim uppercase"><th class="text-left font-normal pr-3">Pessoa</th><th class="text-right font-normal px-3">Leads abordados</th><th class="text-right font-normal pl-3">Mensagens</th></tr></thead>
++          <tbody>${linhasPessoas}</tbody></table>
++          <p class="mt-1 text-[10px] text-inkfaint">Pelo autor da mensagem no Kommo, não pelo número de WhatsApp.</p></div>
++      </div>`
++        : `<p class="mt-3 text-[11px] text-inkdim">Nenhum lead abordado neste período${$("quemAbordou").value !== "TODAS" ? " por esta pessoa" : ""}.</p>`
++    }`;
++}
++
++function abrirAbordados() {
++  if (!abordagens) return;
++  const regs = registrosDasAbordagens();
++  const porLead = new Map();
++  for (const r of regs) {
++    const l = porLead.get(r.leadId) || { mensagens: 0 };
++    l.mensagens += r.mensagens;
++    porLead.set(r.leadId, l);
++  }
++  const lista = [...porLead]
++    .sort((a, b) => b[1].mensagens - a[1].mensagens)
++    .map(([id]) => {
++      const l = abordagens.leads[id];
++      return { leadId: l.id, nome: l.nome, telefone: l.telefone, etapaMaisAvancada: nomeEtapa(l.etapa), marcaPre: l.marcaPre };
++    });
++  const pessoa = $("quemAbordou").value;
++  abrirLeadsDoGrupo(
++    `Leads abordados (${numero(lista.length)})`,
++    lista,
++    `Leads para quem ${pessoa === "TODAS" ? "alguém da equipe" : pessoa} enviou mensagem entre ${abordagens.inicio.split("-").reverse().join("/")} e ${abordagens.fim.split("-").reverse().join("/")}. A etapa mostrada é a de hoje.`,
++  );
++}
++
++function baixarAbordagensCsv() {
++  if (!abordagens) return;
++  const linhas = registrosDasAbordagens().map((r) => {
++    const l = abordagens.leads[r.leadId];
++    return [r.dia.split("-").reverse().join("/"), l.id, l.nome, l.telefone, l.campanha, nomeEtapa(l.etapa), r.pessoa, r.mensagens];
++  });
++  baixarCSV(`abordagens_${abordagens.inicio}_a_${abordagens.fim}.csv`, ["Dia", "ID", "Nome", "Telefone", "Campanha", "Etapa hoje", "Quem abordou", "Mensagens"], linhas);
++}
++
++$("quemAbordou").addEventListener("change", renderizarAbordagens);
++$("btnVerAbordados").addEventListener("click", abrirAbordados);
++$("btnCsvAbordagens").addEventListener("click", baixarAbordagensCsv);
+diff --git a/client/app.js b/client/app.js
+index f5e78eb..69d2a26 100644
+--- a/client/app.js
++++ b/client/app.js
+@@ -958,6 +958,7 @@ function renderizarEscopo() {
+   renderizarPerdas();
+   renderizarPendencias();
+   if (typeof carregarForaDosFunis === "function") carregarForaDosFunis();
++  if (typeof carregarAbordagens === "function") carregarAbordagens();
+   if (typeof carregarSemResposta === "function") carregarSemResposta(true);
+   renderizarLeads();
+   renderizarAcontecimentos();
+diff --git a/client/index.html b/client/index.html
+index 8be5b0d..6b94a29 100644
+--- a/client/index.html
++++ b/client/index.html
+@@ -156,6 +156,24 @@
+         <div id="listaEmAberto" class="rolagem max-h-64 px-4 pb-3 pt-1 text-xs"></div>
+       </div>
+       <p id="avisoForaDaBase" class="hidden mt-2 text-[11px] text-inkdim"></p>
++
++      <!-- Abordagens: leads para quem alguém da equipe enviou mensagem -->
++      <div id="blocoAbordagens" class="mt-4 border border-line bg-surface p-4">
++        <div class="flex flex-col sm:flex-row justify-between gap-3">
++          <div>
++            <p class="rotulo">Abordagens no período</p>
++            <p class="text-[11px] text-inkdim leading-relaxed max-w-2xl mt-1">Leads para quem uma pessoa da equipe enviou mensagem. Cada lead conta uma vez por dia, mesmo que a conversa seja antiga, e uma só vez no total do período. Segue as datas e a campanha escolhidas acima; para ver só ontem, escolha ontem nas duas datas.</p>
++          </div>
++          <div class="flex items-center gap-2 flex-wrap shrink-0">
++            <label class="text-[11px] text-inkdim flex items-center gap-1.5">Quem abordou
++              <select id="quemAbordou" class="bg-surface2 border border-line px-2 py-1 text-ink text-[11px]"></select>
++            </label>
++            <button type="button" id="btnVerAbordados" class="border border-line hover:border-gold text-inkdim hover:text-ink text-[11px] font-semibold px-3 py-1">Ver leads</button>
++            <button type="button" id="btnCsvAbordagens" class="border border-line hover:border-gold text-inkdim hover:text-ink text-[11px] font-semibold px-3 py-1">Baixar CSV por dia</button>
++          </div>
++        </div>
++        <div id="corpoAbordagens" class="mt-3"><p class="text-[11px] text-inkdim">Carregando.</p></div>
++      </div>
+     </section>
+ 
+     <!-- Acontecimentos do dia -->
+@@ -771,6 +789,7 @@
+   <script src="transicoes.js"></script>
+   <script src="fora-dos-funis.js"></script>
+   <script src="sem-resposta.js"></script>
++  <script src="abordagens.js"></script>
+   <script src="base-de-leads.js"></script>
+   <script src="boas-vindas.js"></script>
+ </body>
+diff --git a/server/abordagens.js b/server/abordagens.js
+new file mode 100644
+index 0000000..e21bcd8
+--- /dev/null
++++ b/server/abordagens.js
+@@ -0,0 +1,81 @@
++// Abordagens: leads para quem alguém da equipe enviou mensagem de chat, por dia
++// e por pessoa. Parte dos eventos de mensagem do Kommo (ver mensagens.js): conta
++// só as mensagens enviadas por uma pessoa (com autor); as sem autor são de robô,
++// de automação ou, se a equipe fala pelo celular, de número compartilhado.
++// Funções puras, testadas em test/abordagens.test.js.
++
++import { mensagensDosEventos } from "./mensagens.js";
++
++const FORMATO_DO_DIA = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Recife", year: "numeric", month: "2-digit", day: "2-digit" });
++
++// Dia (AAAA-MM-DD) em que o instante cai, no horário de Recife.
++export const diaDeRecife = (ts) => FORMATO_DO_DIA.format(new Date(Number(ts) * 1000));
++
++const AVANCARAM = new Set(["AGENDADO", "REMARCACAO", "REUNIAO_REALIZADA", "PROTOCOLO_FARMER", "REAQUECIMENTO", "FECHADO"]);
++
++// Onde o lead está hoje, em três grupos: já agendou (ou foi além), foi
++// desqualificado ou segue em andamento.
++export function situacaoDoLead(etapa) {
++  if (etapa === "DESQUALIFICADO") return "desqualificado";
++  return AVANCARAM.has(etapa) ? "agendou" : "andamento";
++}
++
++// eventosPorLead: Map(idDoLead -> eventos de mensagem enviada do lead e do contato).
++// Um lead conta uma vez por dia e por pessoa, qualquer que seja o número de
++// mensagens, e mesmo que tenha sido abordado em outros dias.
++export function abordagensDosEventos({ eventosPorLead, leadsPorId, deTs, ateTs, nomesDosUsuarios = new Map() }) {
++  const registros = []; // um por lead, dia e pessoa
++  let mensagensSemAutor = 0;
++  const leadsSemAutor = new Set();
++  for (const [leadId, eventos] of eventosPorLead) {
++    if (!leadsPorId.get(String(leadId))) continue;
++    const agrupadas = new Map();
++    for (const m of mensagensDosEventos(eventos, nomesDosUsuarios)) {
++      if (m.direcao !== "enviada" || m.ts < deTs || m.ts > ateTs) continue;
++      if (!m.daEquipe) {
++        mensagensSemAutor++;
++        leadsSemAutor.add(String(leadId));
++        continue;
++      }
++      const dia = diaDeRecife(m.ts);
++      const chave = `${dia}|${m.autor}`;
++      const r = agrupadas.get(chave) || { leadId: String(leadId), dia, pessoa: m.autor, mensagens: 0 };
++      r.mensagens++;
++      agrupadas.set(chave, r);
++    }
++    registros.push(...agrupadas.values());
++  }
++  registros.sort((a, b) => a.dia.localeCompare(b.dia) || a.pessoa.localeCompare(b.pessoa, "pt-BR") || a.leadId.localeCompare(b.leadId));
++
++  const somar = (chaveDe) => {
++    const grupos = new Map();
++    for (const r of registros) {
++      const k = chaveDe(r);
++      const g = grupos.get(k) || { leads: new Set(), mensagens: 0 };
++      g.leads.add(r.leadId);
++      g.mensagens += r.mensagens;
++      grupos.set(k, g);
++    }
++    return grupos;
++  };
++  const dias = [...somar((r) => r.dia)].map(([dia, g]) => ({ dia, leads: g.leads.size, mensagens: g.mensagens }));
++  const pessoas = [...somar((r) => r.pessoa)]
++    .map(([nome, g]) => ({ nome, leads: g.leads.size, mensagens: g.mensagens }))
++    .sort((a, b) => b.leads - a.leads || a.nome.localeCompare(b.nome, "pt-BR"));
++
++  const abordados = new Set(registros.map((r) => r.leadId));
++  const leads = {};
++  for (const id of abordados) {
++    const l = leadsPorId.get(id);
++    leads[id] = { id: l.id, nome: l.nome, telefone: l.telefone, campanha: l.campanha, etapa: l.etapa, situacao: situacaoDoLead(l.etapa), marcaPre: l.marcaPre || "" };
++  }
++  return {
++    total: abordados.size,
++    mensagens: registros.reduce((s, r) => s + r.mensagens, 0),
++    semAutor: { mensagens: mensagensSemAutor, leads: leadsSemAutor.size },
++    pessoas,
++    dias,
++    registros,
++    leads,
++  };
++}
+diff --git a/server/kommo.js b/server/kommo.js
+index 38f54b8..224e4fd 100644
+--- a/server/kommo.js
++++ b/server/kommo.js
+@@ -301,12 +301,14 @@ export async function listarUsuarios() {
+ 
+ // Eventos de mensagem de chat (entrada e saída), sem o texto: o Kommo não
+ // libera o conteúdo das conversas do WhatsApp pela API. entidade: "leads" ou
+-// "contacts"; ids opcionais; desdeTs opcional.
+-export function listarEventosDeMensagem(entidade, { ids = [], desdeTs = null } = {}) {
+-  const params = { "filter[entity]": entidade, "filter[type]": "incoming_chat_message,outgoing_chat_message" };
++// "contacts"; ids opcionais; desdeTs e ateTs opcionais; tipos: entrada e saída
++// por padrão, ou só "outgoing_chat_message".
++export function listarEventosDeMensagem(entidade, { ids = [], desdeTs = null, ateTs = null, tipos = "incoming_chat_message,outgoing_chat_message" } = {}) {
++  const params = { "filter[entity]": entidade, "filter[type]": tipos };
+   ids.forEach((id, i) => {
+     params[`filter[entity_id][${i}]`] = id;
+   });
+   if (desdeTs) params["filter[created_at][from]"] = desdeTs;
++  if (ateTs) params["filter[created_at][to]"] = ateTs;
+   return listarTudo("/events", "events", params);
+ }
+diff --git a/server/server.js b/server/server.js
+index 0b15a86..07b2ba6 100644
+--- a/server/server.js
++++ b/server/server.js
+@@ -30,6 +30,7 @@ import {
+ import * as kommo from "./kommo.js";
+ import * as google from "./google.js";
+ import { mensagensDosEventos, resumirMensagens } from "./mensagens.js";
++import { abordagensDosEventos } from "./abordagens.js";
+ import { montarMapeamento, nomeDaEtapa, resolverEtapa } from "./mapeamento.js";
+ import { nomeOficialDoResponsavel, numeroDoTexto, normalizarLeads, normalizarEvento, aplicarCorrecoes, idsCorrigidosParaDentroDoPeriodo, aplicarDatasDeCriacao, extrairNome, extrairTelefone, chaveDoTelefone, camposDeOrigemEquivalentes } from "./leads.js";
+ import { diasDeCalendario, calcularEscopo, etapasParaInterface, reunioesDoLead } from "./metricas.js";
+@@ -2314,6 +2315,49 @@ app.get("/api/mensagens/sem-resposta", async (req, res) => {
+   }
+ });
+ 
++// Abordagens: leads para quem uma pessoa da equipe enviou mensagem no período,
++// por dia (horário de Recife) e por pessoa. Cada consulta vai buscar as
++// mensagens enviadas do período; o resultado fica um minuto em memória.
++const cacheAbordagens = new Map();
++app.get("/api/abordagens", async (req, res) => {
++  const periodo = lerPeriodo(req);
++  if (!periodo) return res.status(400).json({ error: "Informe inicio e fim (AAAA-MM-DD)." });
++  if (periodo.ateTs - periodo.deTs > 62 * 86400) return res.status(400).json({ error: "Para as abordagens, escolha um período de até 62 dias." });
++  try {
++    const chave = `${periodo.deTs}-${periodo.ateTs}`;
++    const guardado = cacheAbordagens.get(chave);
++    if (guardado && guardado.ate > Date.now()) return res.json(guardado.valor);
++    const consulta = { desdeTs: periodo.deTs, ateTs: periodo.ateTs, tipos: "outgoing_chat_message" };
++    const [{ leads }, doLead, doContato, usuarios] = await Promise.all([
++      obterLeads(),
++      kommo.listarEventosDeMensagem("leads", consulta),
++      kommo.listarEventosDeMensagem("contacts", consulta),
++      nomesDosUsuarios(),
++    ]);
++    const porLead = new Map(leads.map((l) => [String(l.id), l]));
++    const leadDoContato = new Map();
++    for (const l of leads) if (l.contatoId && !leadDoContato.has(String(l.contatoId))) leadDoContato.set(String(l.contatoId), l);
++    const eventosPorLead = new Map();
++    const juntar = (lead, ev) => {
++      if (!lead) return;
++      if (!eventosPorLead.has(String(lead.id))) eventosPorLead.set(String(lead.id), []);
++      eventosPorLead.get(String(lead.id)).push(ev);
++    };
++    for (const ev of doLead) juntar(porLead.get(String(ev.entity_id)), ev);
++    for (const ev of doContato) juntar(leadDoContato.get(String(ev.entity_id)), ev);
++    const valor = {
++      inicio: periodo.inicio,
++      fim: periodo.fim,
++      ...abordagensDosEventos({ eventosPorLead, leadsPorId: porLead, deTs: periodo.deTs, ateTs: periodo.ateTs, nomesDosUsuarios: usuarios }),
++    };
++    cacheAbordagens.set(chave, { valor, ate: Date.now() + 60 * 1000 });
++    if (cacheAbordagens.size > 20) cacheAbordagens.delete(cacheAbordagens.keys().next().value);
++    res.json(valor);
++  } catch (erro) {
++    responderErro(res, erro, "Falha ao calcular as abordagens");
++  }
++});
++
+ app.get("/api/fora-dos-funis", async (req, res) => {
+   const dias = Math.min(Math.max(Number(req.query.dias) || 30, 1), 180);
+   try {
+diff --git a/server/test/abordagens.test.js b/server/test/abordagens.test.js
+new file mode 100644
+index 0000000..b12abcf
+--- /dev/null
++++ b/server/test/abordagens.test.js
+@@ -0,0 +1,84 @@
++import test from "node:test";
++import assert from "node:assert/strict";
++import { abordagensDosEventos, diaDeRecife, situacaoDoLead } from "../abordagens.js";
++
++const ts = (iso) => Math.floor(new Date(iso).getTime() / 1000);
++const DE = ts("2026-11-02T00:00:00-03:00");
++const ATE = ts("2026-11-08T23:59:59-03:00");
++
++let seq = 0;
++// Evento de mensagem enviada; autor 0 = robô ou automação.
++const envio = (iso, autor, idDaMensagem) => ({
++  id: ++seq,
++  type: "outgoing_chat_message",
++  created_by: autor,
++  created_at: ts(iso),
++  value_after: [{ message: { id: idDaMensagem || `m${seq}`, origin: "waba" } }],
++});
++const lead = (id, extra = {}) => ({ id, nome: `Lead ${id}`, telefone: `819999000${id}`, campanha: "IR-Q", etapa: "CONTATO_INICIADO", ...extra });
++const usuarios = new Map([[7, "Diogo"], [8, "Fabiana"]]);
++const calcular = (porLead, leads = [lead(1), lead(2), lead(3)]) =>
++  abordagensDosEventos({ eventosPorLead: new Map(Object.entries(porLead)), leadsPorId: new Map(leads.map((l) => [String(l.id), l])), deTs: DE, ateTs: ATE, nomesDosUsuarios: usuarios });
++
++test("só mensagem enviada por uma pessoa conta; a de robô ou automação não", () => {
++  const r = calcular({ 1: [envio("2026-11-03T10:00:00-03:00", 7)], 2: [envio("2026-11-03T10:05:00-03:00", 0)] });
++  assert.equal(r.total, 1);
++  assert.equal(r.registros[0].pessoa, "Diogo");
++  assert.deepEqual(r.semAutor, { mensagens: 1, leads: 1 });
++});
++
++test("várias mensagens do mesmo lead no mesmo dia contam como um lead abordado", () => {
++  const r = calcular({ 1: [envio("2026-11-03T09:00:00-03:00", 7), envio("2026-11-03T15:00:00-03:00", 7), envio("2026-11-03T16:00:00-03:00", 7)] });
++  assert.equal(r.total, 1);
++  assert.equal(r.mensagens, 3);
++  assert.deepEqual(r.dias, [{ dia: "2026-11-03", leads: 1, mensagens: 3 }]);
++});
++
++test("o mesmo lead abordado em dias diferentes conta em cada dia e uma só vez no período", () => {
++  const r = calcular({ 1: [envio("2026-11-03T09:00:00-03:00", 7), envio("2026-11-05T09:00:00-03:00", 7)] });
++  assert.equal(r.total, 1);
++  assert.deepEqual(r.dias.map((d) => [d.dia, d.leads]), [["2026-11-03", 1], ["2026-11-05", 1]]);
++});
++
++test("mensagem fora do período é ignorada", () => {
++  const r = calcular({ 1: [envio("2026-11-01T22:00:00-03:00", 7), envio("2026-11-09T00:30:00-03:00", 7)] });
++  assert.equal(r.total, 0);
++  assert.equal(r.mensagens, 0);
++});
++
++test("o dia vale no horário de Recife, não em UTC", () => {
++  // 02:30 UTC de 09/11 ainda é 23:30 de 08/11 em Recife.
++  assert.equal(diaDeRecife(ts("2026-11-09T02:30:00Z")), "2026-11-08");
++  const r = calcular({ 1: [envio("2026-11-09T02:30:00Z", 7)] });
++  assert.equal(r.total, 1);
++  assert.equal(r.dias[0].dia, "2026-11-08");
++});
++
++test("duas pessoas falando com leads diferentes aparecem separadas, e o total não soma duas vezes", () => {
++  const r = calcular({
++    1: [envio("2026-11-03T09:00:00-03:00", 7), envio("2026-11-03T11:00:00-03:00", 8)],
++    2: [envio("2026-11-03T09:30:00-03:00", 7)],
++  });
++  assert.equal(r.total, 2);
++  assert.deepEqual(r.pessoas.map((p) => [p.nome, p.leads]), [["Diogo", 2], ["Fabiana", 1]]);
++  assert.equal(r.dias[0].leads, 2);
++});
++
++test("a mesma mensagem registrada no lead e no contato não conta duas vezes", () => {
++  const r = calcular({ 1: [envio("2026-11-03T09:00:00-03:00", 7, "igual"), envio("2026-11-03T09:00:00-03:00", 7, "igual")] });
++  assert.equal(r.mensagens, 1);
++});
++
++test("lead que não está nos funis monitorados é ignorado", () => {
++  const r = calcular({ 99: [envio("2026-11-03T09:00:00-03:00", 7)] });
++  assert.equal(r.total, 0);
++});
++
++test("a situação do lead hoje: agendou, desqualificado ou em andamento", () => {
++  assert.equal(situacaoDoLead("AGENDADO"), "agendou");
++  assert.equal(situacaoDoLead("PROTOCOLO_FARMER"), "agendou");
++  assert.equal(situacaoDoLead("DESQUALIFICADO"), "desqualificado");
++  assert.equal(situacaoDoLead("EM_QUALIFICACAO"), "andamento");
++  const r = calcular({ 1: [envio("2026-11-03T09:00:00-03:00", 7)] }, [lead(1, { etapa: "AGENDADO" })]);
++  assert.equal(r.leads["1"].situacao, "agendou");
++});
