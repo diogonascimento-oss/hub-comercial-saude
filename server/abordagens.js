@@ -13,6 +13,29 @@ export const diaDeRecife = (ts) => FORMATO_DO_DIA.format(new Date(Number(ts) * 1
 
 const AVANCARAM = new Set(["AGENDADO", "REMARCACAO", "REUNIAO_REALIZADA", "PROTOCOLO_FARMER", "REAQUECIMENTO", "FECHADO"]);
 
+// Jeitos de pedir ao Kommo os eventos de mensagem enviada, do mais específico ao
+// mais parecido com o da rota "sem resposta". Usa o primeiro que devolver algum
+// evento: se o Kommo não aceitar um filtro (só o tipo "enviada", a data final), o
+// resultado vem vazio, sem erro, e o painel mostraria zero abordagens.
+export const VARIANTES_DA_CONSULTA = [
+  { nome: "só enviadas", montar: ({ desdeTs, ateTs }) => ({ desdeTs, ateTs, tipos: "outgoing_chat_message" }) },
+  { nome: "enviadas e recebidas", montar: ({ desdeTs, ateTs }) => ({ desdeTs, ateTs }) },
+  { nome: "sem data final", montar: ({ desdeTs }) => ({ desdeTs }) },
+];
+
+// buscar(entidade, consulta) -> eventos. Devolve os eventos do lead e do contato
+// da primeira variante que trouxer algum, e o nome dela (ou da última, se nenhuma).
+export async function eventosDeMensagemComAlternativas(buscar, { desdeTs, ateTs }) {
+  let ultimo = { doLead: [], doContato: [], variante: null };
+  for (const v of VARIANTES_DA_CONSULTA) {
+    const consulta = v.montar({ desdeTs, ateTs });
+    const [doLead, doContato] = await Promise.all([buscar("leads", consulta), buscar("contacts", consulta)]);
+    ultimo = { doLead, doContato, variante: v.nome };
+    if (doLead.length + doContato.length > 0) return ultimo;
+  }
+  return ultimo;
+}
+
 // Onde o lead está hoje, em três grupos: já agendou (ou foi além), foi
 // desqualificado ou segue em andamento.
 export function situacaoDoLead(etapa) {

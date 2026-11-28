@@ -111,6 +111,7 @@ Aba própria, com a origem de marketing dos leads:
 - Leads, qualificados, reuniões e contratos por conjunto de anúncios, por anúncio e por região.
 - Distribuição por estado, em barras ou em mapa, a partir do DDD do telefone.
 - Resumo para o núcleo, no formato da planilha da coordenação: os indicadores nas linhas e, nas colunas, a campanha do Meta, o conjunto de anúncios, o anúncio, a combinação dos três ou a **campanha do núcleo** (IR, IR - WhatsApp e Reajuste lado a lado, num quadro só; nessa opção o valor investido não é mostrado). Os quadros podem ser um por campanha, os dois de IR juntos ou todos juntos. A campanha do núcleo vem do funil do lead e todo lead tem uma; a campanha do Meta é o nome gravado no campo "Campanha Meta" do Kommo e, sem ele, o lead aparece como "(não informado)". Pode ser copiado para planilha e baixado em HTML ou imagem.
+- Aviso de **mesma pessoa em outra campanha**: quando o mesmo telefone (mesma comparação da deduplicação) tem leads em campanhas diferentes, a busca mostra "mesma pessoa também em IR-Q · Contato Inicial" e a ficha traz a linha "Mesma pessoa", com link para o outro lead. A regra de contagem não muda: cada campanha continua contada à parte.
 - Pré-qualificados pelo questionário, por anúncio, conjunto ou campanha: leads cujas respostas, gravadas no Kommo, já atendem ao critério da campanha, separados de quem a equipe qualificou na mão (ver "Pré-qualificação" abaixo).
 - Engajamento por etapa de cada conjunto de anúncios e de cada estado.
 - Histórico semanal salvo, com orçamento, decisões e observações de cada semana.
@@ -196,6 +197,8 @@ Rotas de apoio à configuração:
 | `GET /api/diagnostico/funis` | Funis e colunas da conta, com IDs e a etapa associada a cada coluna |
 | `GET /api/diagnostico/campos` | Campos personalizados de lead, com IDs |
 | `GET /api/diagnostico/lead/:id` | Campos brutos de um lead |
+| `GET /api/diagnostico/origem?dias=14` | Origem dos leads recentes (campanha, conjunto e anúncio), dia a dia, e em quais campos do Kommo a informação está |
+| `GET /api/diagnostico/mensagens?dias=3` | Testa, contra o Kommo, os jeitos de pedir os eventos de mensagem (entidade, tipo, data) e mostra quantos vieram em cada um; serve quando "Abordagens no período" vem zerado |
 | `GET /api/situacao` | Situação da configuração |
 
 ---

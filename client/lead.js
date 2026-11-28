@@ -47,6 +47,7 @@ async function buscarLeads() {
           <span class="text-inkdim font-mono">${esc(telefoneFormatado(l.telefone))}</span>
           <span class="text-inkdim shrink-0">${esc(l.etapa || "")}</span>
         </span>
+        ${l.tambemEm?.length ? `<span class="block mt-0.5 text-[10px] text-inkfaint truncate">mesma pessoa também em ${esc(textoDaMesmaPessoa(l))}</span>` : ""}
       </button>`,
         )
         .join("") +
@@ -751,6 +752,14 @@ function renderizarFicha(l) {
     blocoDaFicha("Identificação", [
       ["Nome", esc(l.nome) + marcaPre(l)],
       ["Telefone", `<span class="font-mono">${esc(telefoneFormatado(l.telefone))}</span>`],
+      ...(l.tambemEm?.length
+        ? [[
+            "Mesma pessoa",
+            `${l.tambemEm
+              .map((o) => `<button type="button" data-abrir-lead="${esc(String(o.id))}" class="underline decoration-dotted underline-offset-2 hover:text-goldbright text-left">${esc(o.campanha)}${o.etapa ? ` · ${esc(o.etapa)}` : ""}</button>`)
+              .join("<br>")}<br><span class="text-[10px] text-inkfaint">Mesmo telefone em outra campanha. O painel conta cada campanha à parte.</span>`,
+          ]]
+        : []),
       ["Estado provável", `${localizacao}<br><span class="text-[10px] text-inkfaint">Estimativa pelo DDD: indica onde a linha foi habilitada, não necessariamente onde a pessoa mora.</span>`],
       ["Título no Kommo", texto(l.titulo)],
       ...l.camposDoContato.filter((c) => c.valor.replace(/\D/g, "") !== l.telefone).map((c) => [c.nome, esc(c.valor)]),
@@ -873,6 +882,12 @@ function fecharFichaDoLead() {
 }
 
 $("btnFecharFicha").addEventListener("click", fecharFichaDoLead);
+
+// Link para o outro lead da mesma pessoa, dentro da ficha.
+$("corpoFicha").addEventListener("click", (e) => {
+  const botao = e.target.closest("[data-abrir-lead]");
+  if (botao) abrirFichaDoLead(botao.dataset.abrirLead);
+});
 $("modalFicha").addEventListener("click", (e) => e.target === $("modalFicha") && fecharFichaDoLead());
 
 $("btnCopiarLinkFicha").addEventListener("click", async () => {

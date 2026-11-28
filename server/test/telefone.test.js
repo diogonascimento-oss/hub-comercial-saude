@@ -1,7 +1,7 @@
 // Testes da comparação de telefones e da deduplicação de leads.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chaveDoTelefone, normalizarLeads } from "../leads.js";
+import { chaveDoTelefone, normalizarLeads, marcarMesmaPessoaEmOutrasCampanhas } from "../leads.js";
 
 test("o mesmo celular com e sem o nono dígito tem a mesma chave", () => {
   assert.equal(chaveDoTelefone("(84) 8635-5452"), "84986355452");
@@ -86,4 +86,39 @@ test("telefone igual de antes e sem telefone continuam como antes", () => {
 test("o telefone mostrado não muda, só a comparação", () => {
   const [lead] = normalizarLeads([bruto(1, 1, "(84) 8635-5452", "A")], new Map(), mapeamento);
   assert.equal(lead.telefone, "8486355452");
+});
+
+// --- Mesma pessoa em outra campanha -------------------------------------------------
+
+const lead = (id, campanha, telefone, etapaNome = "Contato Inicial") => ({ id, campanha, telefone, etapaNome });
+
+test("o mesmo telefone em outra campanha: cada lead aponta para o outro", () => {
+  const leads = marcarMesmaPessoaEmOutrasCampanhas([
+    lead(1, "REA-Q", "558486355452", "Protocolo Farmer"), // com +55 e sem o nono dígito
+    lead(2, "IR-Q", "84986355452"), // o mesmo número
+    lead(3, "IR-Q", "5511988887777"),
+  ]);
+  assert.deepEqual(leads[0].tambemEm, [{ id: 2, campanha: "IR-Q", etapa: "Contato Inicial" }]);
+  assert.deepEqual(leads[1].tambemEm, [{ id: 1, campanha: "REA-Q", etapa: "Protocolo Farmer" }]);
+  assert.deepEqual(leads[2].tambemEm, []);
+});
+
+test("mesma pessoa em três campanhas, telefones curtos e sem telefone", () => {
+  const leads = marcarMesmaPessoaEmOutrasCampanhas([
+    lead(1, "REA-Q", "84986355452"),
+    lead(2, "IR-W", "84986355452"),
+    lead(3, "IR-Q", "84986355452"),
+    lead(4, "IR-Q", "123"),
+    lead(5, "REA-Q", "123"),
+    lead(6, "IR-Q", ""),
+  ]);
+  assert.deepEqual(leads[0].tambemEm.map((o) => o.campanha), ["IR-Q", "IR-W"]); // em ordem alfabética
+  assert.deepEqual(leads[1].tambemEm.map((o) => o.id), [3, 1]);
+  assert.deepEqual([leads[3].tambemEm, leads[4].tambemEm, leads[5].tambemEm], [[], [], []]);
+});
+
+test("na mesma campanha não há aviso (a deduplicação já juntou)", () => {
+  const leads = marcarMesmaPessoaEmOutrasCampanhas([lead(1, "IR-Q", "84986355452"), lead(2, "IR-Q", "84986355452")]);
+  assert.deepEqual([leads[0].tambemEm, leads[1].tambemEm], [[], []]);
+  assert.deepEqual(marcarMesmaPessoaEmOutrasCampanhas([]), []);
 });

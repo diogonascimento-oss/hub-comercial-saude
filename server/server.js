@@ -30,7 +30,7 @@ import {
 import * as kommo from "./kommo.js";
 import * as google from "./google.js";
 import { mensagensDosEventos, resumirMensagens } from "./mensagens.js";
-import { abordagensDosEventos } from "./abordagens.js";
+import { eventosDeMensagemComAlternativas, abordagensDosEventos } from "./abordagens.js";
 import { montarMapeamento, nomeDaEtapa, resolverEtapa } from "./mapeamento.js";
 import { nomeOficialDoResponsavel, numeroDoTexto, normalizarLeads, normalizarEvento, aplicarCorrecoes, idsCorrigidosParaDentroDoPeriodo, aplicarDatasDeCriacao, extrairNome, extrairTelefone, chaveDoTelefone, camposDeOrigemEquivalentes } from "./leads.js";
 import { diasDeCalendario, calcularEscopo, etapasParaInterface, reunioesDoLead } from "./metricas.js";
@@ -39,6 +39,7 @@ import { situacaoDeHoje, analisarTrafego, consolidarLeads, agruparEComputar, agr
 import { metaConfigurado, buscarGastoDoMeta } from "./meta.js";
 import { getLocalizacao } from "./localizacao.js";
 import { analisarPreQualificacao, marcarPreQualificados } from "./prequalificacao.js";
+import { marcarMesmaPessoaEmOutrasCampanhas } from "./leads.js";
 
 const ETAPAS_ANTES_DA_REUNIAO = new Set(["CONTATO_INICIAL", "CONTATO_INICIADO", "EM_QUALIFICACAO", "LEAD_QUALIFICADO", "EM_AGENDAMENTO"]);
 const ETAPAS_DEPOIS_DA_REUNIAO = new Set(["REUNIAO_REALIZADA", "PROTOCOLO_FARMER", "FECHADO"]);
@@ -121,6 +122,8 @@ function obterLeads() {
     );
     // Marca de "(pré)" ao lado do nome: pré-qualificado pelo questionário.
     marcarPreQualificados(leads, definicoes, situacaoDeHoje);
+    // "Mesma pessoa também em IR-Q": leads de outras campanhas com o mesmo telefone.
+    marcarMesmaPessoaEmOutrasCampanhas(leads);
     leadsConhecidos = leads;
     return { mapeamento, leads };
   })();
@@ -688,6 +691,7 @@ app.get("/api/leads/busca", async (req, res) => {
         id: l.id,
         nome: l.nome,
         marcaPre: l.marcaPre || "",
+        tambemEm: l.tambemEm || [],
         telefone: l.telefone,
         campanha: l.campanha,
         etapa: l.etapaNome,
@@ -738,6 +742,12 @@ app.get("/api/leads/:id", async (req, res) => {
     ]);
     const contatosPorId = new Map(contato ? [[contato.id, contato]] : []);
     const [lead] = aplicarDatasDeCriacao(normalizarLeads([bruto], contatosPorId, mapeamento), datasDeCriacao);
+    // A marca "(pré)" e o aviso de "mesma pessoa" vêm da lista completa de leads. A
+    // ficha não espera por ela: usa a última carregada, se houver. A marca segue a
+    // etapa em que o lead aberto está agora.
+    const conhecido = leadsConhecidos.find((l) => String(l.id) === String(lead.id));
+    lead.tambemEm = conhecido?.tambemEm || [];
+    lead.marcaPre = conhecido?.preQualificado ? (situacaoDeHoje(lead) === "desqualificado" ? "descartado" : "ativo") : "";
 
     // Campos de data chegam do Kommo como número de segundos; são convertidos
     // para o horário do escritório.
@@ -815,6 +825,7 @@ app.get("/api/leads/:id", async (req, res) => {
       titulo: lead.titulo,
       nome: lead.nome,
       marcaPre: lead.marcaPre || "",
+      tambemEm: lead.tambemEm || [],
       telefone: lead.telefone,
       localizacao: localizacaoProvavel(lead.telefone),
       campanha,
@@ -2327,13 +2338,13 @@ app.get("/api/abordagens", async (req, res) => {
     const chave = `${periodo.deTs}-${periodo.ateTs}`;
     const guardado = cacheAbordagens.get(chave);
     if (guardado && guardado.ate > Date.now()) return res.json(guardado.valor);
-    const consulta = { desdeTs: periodo.deTs, ateTs: periodo.ateTs, tipos: "outgoing_chat_message" };
-    const [{ leads }, doLead, doContato, usuarios] = await Promise.all([
-      obterLeads(),
-      kommo.listarEventosDeMensagem("leads", consulta),
-      kommo.listarEventosDeMensagem("contacts", consulta),
-      nomesDosUsuarios(),
-    ]);
+    const [{ leads }, usuarios] = await Promise.all([obterLeads(), nomesDosUsuarios()]);
+    // Se o Kommo não aceitar o pedido mais específico e devolver vazio, tenta os
+    // parecidos com o da rota "sem resposta".
+    const { doLead, doContato, variante } = await eventosDeMensagemComAlternativas((entidade, consulta) => kommo.listarEventosDeMensagem(entidade, consulta), {
+      desdeTs: periodo.deTs,
+      ateTs: periodo.ateTs,
+    });
     const porLead = new Map(leads.map((l) => [String(l.id), l]));
     const leadDoContato = new Map();
     for (const l of leads) if (l.contatoId && !leadDoContato.has(String(l.contatoId))) leadDoContato.set(String(l.contatoId), l);
@@ -2343,11 +2354,25 @@ app.get("/api/abordagens", async (req, res) => {
       if (!eventosPorLead.has(String(lead.id))) eventosPorLead.set(String(lead.id), []);
       eventosPorLead.get(String(lead.id)).push(ev);
     };
-    for (const ev of doLead) juntar(porLead.get(String(ev.entity_id)), ev);
-    for (const ev of doContato) juntar(leadDoContato.get(String(ev.entity_id)), ev);
+    let eventosSemLead = 0;
+    for (const ev of doLead) {
+      const lead = porLead.get(String(ev.entity_id));
+      if (!lead) eventosSemLead++;
+      juntar(lead, ev);
+    }
+    for (const ev of doContato) {
+      const lead = leadDoContato.get(String(ev.entity_id));
+      if (!lead) eventosSemLead++;
+      juntar(lead, ev);
+    }
     const valor = {
       inicio: periodo.inicio,
       fim: periodo.fim,
+      // O que o Kommo devolveu, para o painel explicar um zero: nenhum evento, ou
+      // eventos que não casam com os leads do painel.
+      eventosDoKommo: doLead.length + doContato.length,
+      eventosSemLead,
+      variante,
       ...abordagensDosEventos({ eventosPorLead, leadsPorId: porLead, deTs: periodo.deTs, ateTs: periodo.ateTs, nomesDosUsuarios: usuarios }),
     };
     cacheAbordagens.set(chave, { valor, ate: Date.now() + 60 * 1000 });
@@ -2355,6 +2380,35 @@ app.get("/api/abordagens", async (req, res) => {
     res.json(valor);
   } catch (erro) {
     responderErro(res, erro, "Falha ao calcular as abordagens");
+  }
+});
+
+// Diagnóstico das mensagens: testa, contra o Kommo, os jeitos de pedir os eventos
+// de mensagem e mostra, para cada um, quantos vieram. Serve para achar por que
+// "Abordagens no período" vem zerado. Uma página de cada (até 50 eventos).
+app.get("/api/diagnostico/mensagens", async (req, res) => {
+  const dias = Math.min(Math.max(parseInt(req.query.dias, 10) || 3, 1), 30);
+  try {
+    const ate = Math.floor(Date.now() / 1000);
+    const de = ate - dias * 86400;
+    const periodo = { "filter[created_at][from]": de, "filter[created_at][to]": ate };
+    const saida = "outgoing_chat_message";
+    const ambos = "incoming_chat_message,outgoing_chat_message";
+    const testes = [
+      ["leads, só enviadas, com data final (como o painel pede)", { "filter[entity]": "leads", "filter[type]": saida, ...periodo }],
+      ["leads, enviadas e recebidas, com data final", { "filter[entity]": "leads", "filter[type]": ambos, ...periodo }],
+      ["leads, enviadas e recebidas, sem data final (como a rota sem resposta)", { "filter[entity]": "leads", "filter[type]": ambos, "filter[created_at][from]": de }],
+      ["entidade no singular (lead), só enviadas", { "filter[entity]": "lead", "filter[type]": saida, ...periodo }],
+      ["contatos, só enviadas", { "filter[entity]": "contacts", "filter[type]": saida, ...periodo }],
+      ["sem filtro de entidade, só enviadas", { "filter[type]": saida, ...periodo }],
+      ["tipo em formato de lista, só enviadas", { "filter[entity]": "leads", "filter[type][0]": saida, ...periodo }],
+      ["sem filtro de tipo (que tipos existem nesse período?)", { "filter[entity]": "leads", ...periodo }],
+    ];
+    const resultados = [];
+    for (const [nome, params] of testes) resultados.push({ teste: nome, ...(await kommo.amostraDeEventos(params)) });
+    res.json({ dias, de: iso(de), ate: iso(ate), resultados });
+  } catch (erro) {
+    responderErro(res, erro, "Falha ao diagnosticar as mensagens");
   }
 });
 

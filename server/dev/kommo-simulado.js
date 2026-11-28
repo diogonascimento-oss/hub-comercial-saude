@@ -261,6 +261,25 @@ function paginar(req, res, chave, itens) {
   res.json(corpo);
 }
 
+// A mesma pessoa em duas campanhas (para ver o aviso "mesma pessoa também em..."):
+// o último lead de cada uma das duas primeiras campanhas passa a ter o mesmo telefone
+// no contato, um deles sem o nono dígito e o outro com +55, como acontece nos dados reais.
+{
+  const porFunil = new Map();
+  for (const l of leads) {
+    if (!porFunil.has(l.pipeline_id)) porFunil.set(l.pipeline_id, []);
+    porFunil.get(l.pipeline_id).push(l);
+  }
+  const [a, b] = [...porFunil.values()];
+  const telefoneDoContato = (l) => contatos.find((c) => c.id === l._embedded.contacts[0].id)?.custom_fields_values?.find((c) => c.field_code === "PHONE");
+  const doA = a?.findLast((l) => telefoneDoContato(l));
+  const doB = b?.findLast((l) => telefoneDoContato(l));
+  if (doA && doB) {
+    telefoneDoContato(doA).values[0].value = "+55 84 98635-5452";
+    telefoneDoContato(doB).values[0].value = "(84) 8635-5452";
+  }
+}
+
 app.get("/api/v4/leads/pipelines", (req, res) =>
   res.json({ _embedded: { pipelines: funis.map(({ ids, ...funil }) => funil) } }),
 );

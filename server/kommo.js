@@ -135,6 +135,29 @@ export function listarMudancasDeEtapaDoLead(leadId) {
   });
 }
 
+// Diagnóstico: uma página de eventos com os filtros dados, resumida (quantos
+// vieram, de que tipos e um exemplo), sem erro se o Kommo recusar o filtro.
+export async function amostraDeEventos(params, limite = 50) {
+  try {
+    const r = await requisitar("/events", { ...params, limit: limite, page: 1 });
+    if (r.status === 204 || !r.data) return { status: r.status, quantidade: 0 };
+    const eventos = r.data?._embedded?.events || [];
+    const porTipo = {};
+    for (const e of eventos) porTipo[e.type] = (porTipo[e.type] || 0) + 1;
+    const e = eventos[0];
+    return {
+      status: r.status,
+      quantidade: eventos.length,
+      temProxima: Boolean(r.data?._links?.next?.href),
+      porTipo,
+      exemplo: e ? { type: e.type, entity_type: e.entity_type, entity_id: e.entity_id, created_by: e.created_by, created_at: e.created_at, value_after: e.value_after } : null,
+    };
+  } catch (erro) {
+    const status = erro.response?.status;
+    return { erro: status ? `HTTP ${status}: ${JSON.stringify(erro.response.data).slice(0, 200)}` : erro.message };
+  }
+}
+
 export async function buscarLead(leadId) {
   const r = await requisitar(`/leads/${leadId}`, { with: "contacts,loss_reason" });
   return r.data;

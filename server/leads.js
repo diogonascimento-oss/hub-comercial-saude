@@ -174,6 +174,32 @@ export function camposDeOrigemEquivalentes(definicoes) {
   return resultado;
 }
 
+// Marca cada lead com "tambemEm": os outros leads com o mesmo telefone, que, depois
+// da deduplicação (uma por campanha), estão sempre em outra campanha. A mesma
+// pessoa pode ter mais de um caso (reajuste do plano e imposto de renda, por
+// exemplo) e o painel conta cada campanha à parte; o aviso só evita estranhar o
+// par. Usa a mesma comparação de telefone da deduplicação.
+export function marcarMesmaPessoaEmOutrasCampanhas(leads) {
+  const porTelefone = new Map();
+  for (const l of leads) {
+    l.tambemEm = [];
+    const chave = chaveDoTelefone(l.telefone);
+    if (chave.length < 8) continue;
+    if (!porTelefone.has(chave)) porTelefone.set(chave, []);
+    porTelefone.get(chave).push(l);
+  }
+  for (const grupo of porTelefone.values()) {
+    if (grupo.length < 2) continue;
+    for (const l of grupo) {
+      l.tambemEm = grupo
+        .filter((o) => o !== l && o.campanha !== l.campanha)
+        .map((o) => ({ id: o.id, campanha: o.campanha, etapa: o.etapaNome || "" }))
+        .sort((a, b) => String(a.campanha).localeCompare(String(b.campanha), "pt-BR"));
+    }
+  }
+  return leads;
+}
+
 // Leads normalizados e sem duplicidade. Dois leads com o mesmo telefone na
 // mesma campanha são tratados como a mesma pessoa; permanece o mais recente.
 // O telefone é comparado por chaveDoTelefone, então o mesmo número com e sem o

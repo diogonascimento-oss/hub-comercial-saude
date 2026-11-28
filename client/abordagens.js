@@ -84,6 +84,14 @@ function renderizarAbordagens() {
     )
     .join("");
   const sa = abordagens.semAutor;
+  // Zero porque o Kommo não devolveu nenhuma mensagem (ou nenhuma que case com os leads
+  // do painel) não é o mesmo que "ninguém foi abordado".
+  const avisoDoKommo =
+    abordagens.eventosDoKommo === 0
+      ? "O Kommo não devolveu nenhuma mensagem enviada neste período. Isso não quer dizer que ninguém foi abordado; para ver o que o Kommo responde, abra /api/diagnostico/mensagens."
+      : abordagens.eventosDoKommo > 0 && abordagens.eventosSemLead === abordagens.eventosDoKommo
+        ? `O Kommo devolveu ${numero(abordagens.eventosDoKommo)} eventos de mensagem, mas nenhum casou com os leads do painel. Para ver o que ele responde, abra /api/diagnostico/mensagens.`
+        : "";
   const avisoSemAutor = !abordagens.total && sa.mensagens
     ? `Nenhuma mensagem com autor foi encontrada, só ${numero(sa.mensagens)} sem autor (robô, automação ou número compartilhado). Se a equipe fala pelo celular com o mesmo número, o Kommo pode não registrar quem enviou, e nesse caso esta contagem não enxerga essas conversas.`
     : sa.mensagens
@@ -98,6 +106,7 @@ function renderizarAbordagens() {
       <div><p class="font-serif text-2xl font-semibold tabular text-negativo">${numero(situacao.desqualificado)}</p><p class="rotulo mt-1">Desqualificados</p><p class="text-[10px] text-inkfaint">situação de hoje</p></div>
       <div><p class="font-serif text-2xl font-semibold tabular text-ink">${numero(situacao.andamento)}</p><p class="rotulo mt-1">Ainda em andamento</p><p class="text-[10px] text-inkfaint">situação de hoje</p></div>
     </div>
+    ${avisoDoKommo ? `<p class="mt-3 text-[11px] text-negativo leading-relaxed">${esc(avisoDoKommo)}</p>` : ""}
     ${avisoSemAutor ? `<p class="mt-3 text-[11px] text-goldbright leading-relaxed">${esc(avisoSemAutor)}</p>` : ""}
     ${
       regs.length

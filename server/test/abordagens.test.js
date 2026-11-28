@@ -82,3 +82,45 @@ test("a situação do lead hoje: agendou, desqualificado ou em andamento", () =>
   const r = calcular({ 1: [envio("2026-11-03T09:00:00-03:00", 7)] }, [lead(1, { etapa: "AGENDADO" })]);
   assert.equal(r.leads["1"].situacao, "agendou");
 });
+
+// --- Alternativas de consulta ao Kommo ---------------------------------------------------
+
+import { eventosDeMensagemComAlternativas, VARIANTES_DA_CONSULTA } from "../abordagens.js";
+
+function buscaDeMentira(respostas) {
+  const chamadas = [];
+  const buscar = async (entidade, consulta) => {
+    chamadas.push({ entidade, consulta });
+    const quando = respostas[chamadas.filter((c) => c.entidade === entidade).length - 1] || {};
+    return quando[entidade] || [];
+  };
+  return { buscar, chamadas };
+}
+
+test("usa o primeiro pedido que trouxer eventos e para ali", async () => {
+  const { buscar, chamadas } = buscaDeMentira([{ leads: [{ id: 1 }], contacts: [] }]);
+  const r = await eventosDeMensagemComAlternativas(buscar, { desdeTs: 10, ateTs: 20 });
+  assert.equal(r.variante, "só enviadas");
+  assert.equal(r.doLead.length, 1);
+  assert.equal(chamadas.length, 2); // lead e contato, só da primeira variante
+  assert.deepEqual(chamadas[0].consulta, { desdeTs: 10, ateTs: 20, tipos: "outgoing_chat_message" });
+});
+
+test("pedido vazio: tenta o seguinte, como a rota que funciona (os dois tipos, depois sem data final)", async () => {
+  const { buscar, chamadas } = buscaDeMentira([{}, {}, { contacts: [{ id: 7 }] }]);
+  const r = await eventosDeMensagemComAlternativas(buscar, { desdeTs: 10, ateTs: 20 });
+  assert.equal(r.variante, "sem data final");
+  assert.equal(r.doContato.length, 1);
+  assert.deepEqual(chamadas.map((c) => c.consulta).filter((_, i) => i % 2 === 0), [
+    { desdeTs: 10, ateTs: 20, tipos: "outgoing_chat_message" },
+    { desdeTs: 10, ateTs: 20 }, // sem "tipos": a busca usa os dois tipos, como a rota "sem resposta"
+    { desdeTs: 10 },
+  ]);
+});
+
+test("nenhuma variante traz eventos: devolve vazio e o nome da última tentada", async () => {
+  const { buscar, chamadas } = buscaDeMentira([]);
+  const r = await eventosDeMensagemComAlternativas(buscar, { desdeTs: 1, ateTs: 2 });
+  assert.deepEqual([r.doLead, r.doContato, r.variante], [[], [], VARIANTES_DA_CONSULTA.at(-1).nome]);
+  assert.equal(chamadas.length, VARIANTES_DA_CONSULTA.length * 2);
+});

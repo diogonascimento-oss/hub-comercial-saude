@@ -92,6 +92,12 @@ function marcaPre(l) {
   return "";
 }
 
+// "IR-Q · Contato Inicial": onde mais a mesma pessoa (mesmo telefone) tem um lead.
+// l.tambemEm vem do servidor; vazio quando ela só está em uma campanha.
+function textoDaMesmaPessoa(l) {
+  return (l?.tambemEm || []).map((o) => `${o.campanha}${o.etapa ? ` · ${o.etapa}` : ""}`).join("; ");
+}
+
 function mostrarErro(mensagem) {
   const el = $("avisoErro");
   el.textContent = mensagem;
