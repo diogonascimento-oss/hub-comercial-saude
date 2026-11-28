@@ -26,7 +26,7 @@ async function carregarAbordagens(forcar = false) {
   if (abordagens && chave === chaveDasAbordagens && !forcar) return renderizarAbordagens();
   carregandoAbordagens = true;
   try {
-abordagens = await chamarApi(`abordagens?inicio=${inicio}&fim=${fim}`);
+abordagens = await chamarApi(`/abordagens?inicio=${inicio}&fim=${fim}`);
     chaveDasAbordagens = chave;
     const escolhida = $("quemAbordou").value || "TODAS";
     $("quemAbordou").innerHTML =
