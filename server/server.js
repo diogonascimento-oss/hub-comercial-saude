@@ -30,7 +30,7 @@ import {
 import * as kommo from "./kommo.js";
 import * as google from "./google.js";
 import { mensagensDosEventos, resumirMensagens } from "./mensagens.js";
-import { eventosDeMensagemComAlternativas, abordagensDosEventos } from "./abordagens.js";
+import { eventosDeMensagemComAlternativas, abordagensDosEventos, localizarLeadDoEvento, resumoDoEvento } from "./abordagens.js";
 import { montarMapeamento, nomeDaEtapa, resolverEtapa } from "./mapeamento.js";
 import { nomeOficialDoResponsavel, numeroDoTexto, normalizarLeads, normalizarEvento, aplicarCorrecoes, idsCorrigidosParaDentroDoPeriodo, aplicarDatasDeCriacao, extrairNome, extrairTelefone, chaveDoTelefone, camposDeOrigemEquivalentes } from "./leads.js";
 import { diasDeCalendario, calcularEscopo, etapasParaInterface, reunioesDoLead } from "./metricas.js";
@@ -2329,6 +2329,38 @@ app.get("/api/mensagens/sem-resposta", async (req, res) => {
 // Abordagens: leads para quem uma pessoa da equipe enviou mensagem no período,
 // por dia (horário de Recife) e por pessoa. Cada consulta vai buscar as
 // mensagens enviadas do período; o resultado fica um minuto em memória.
+// Plano B das abordagens: pede as mensagens enviadas lead por lead (e contato por
+// contato), em blocos, só para os leads que podem ter sido abordados no período:
+// os que não estão encerrados e os mexidos no período, no máximo 600.
+async function eventosDeMensagemLeadPorLead(leads, { desdeTs, ateTs }) {
+  const encerrado = (l) => l.etapa === "DESQUALIFICADO" || l.etapa === "FECHADO";
+  const candidatos = leads
+    .filter((l) => !encerrado(l) || Number(l.atualizadoEm) >= desdeTs)
+    .sort((a, b) => Number(b.atualizadoEm) - Number(a.atualizadoEm))
+    .slice(0, 600);
+  const eventosPorLead = new Map();
+  let total = 0;
+  const consulta = { desdeTs, ateTs, tipos: "outgoing_chat_message" };
+  for (let i = 0; i < candidatos.length; i += 40) {
+    const lote = candidatos.slice(i, i + 40);
+    const donoDoContato = new Map(lote.filter((l) => l.contatoId).map((l) => [String(l.contatoId), l]));
+    const donoDoLead = new Map(lote.map((l) => [String(l.id), l]));
+    const [dosLeads, dosContatos] = await Promise.all([
+      kommo.listarEventosDeMensagem("leads", { ...consulta, ids: lote.map((l) => l.id) }),
+      donoDoContato.size ? kommo.listarEventosDeMensagem("contacts", { ...consulta, ids: [...donoDoContato.keys()] }) : [],
+    ]);
+    const guardar = (lead, ev) => {
+      if (!lead) return;
+      if (!eventosPorLead.has(String(lead.id))) eventosPorLead.set(String(lead.id), []);
+      eventosPorLead.get(String(lead.id)).push(ev);
+      total++;
+    };
+    for (const ev of dosLeads) guardar(donoDoLead.get(String(ev.entity_id)), ev);
+    for (const ev of dosContatos) guardar(donoDoContato.get(String(ev.entity_id)), ev);
+  }
+  return { eventosPorLead, total, consultados: candidatos.length };
+}
+
 const cacheAbordagens = new Map();
 app.get("/api/abordagens", async (req, res) => {
   const periodo = lerPeriodo(req);
@@ -2354,28 +2386,54 @@ app.get("/api/abordagens", async (req, res) => {
       if (!eventosPorLead.has(String(lead.id))) eventosPorLead.set(String(lead.id), []);
       eventosPorLead.get(String(lead.id)).push(ev);
     };
+    // Como os eventos casaram com os leads, para o painel explicar um zero.
+    const casamento = { porCaminho: { entity_id: 0, element_id: 0, contact_id: 0 }, porTipoDeEntidade: {}, amostraSemLead: [] };
     let eventosSemLead = 0;
-    for (const ev of doLead) {
-      const lead = porLead.get(String(ev.entity_id));
-      if (!lead) eventosSemLead++;
-      juntar(lead, ev);
-    }
-    for (const ev of doContato) {
-      const lead = leadDoContato.get(String(ev.entity_id));
-      if (!lead) eventosSemLead++;
-      juntar(lead, ev);
+    const casar = (eventos, origem) => {
+      for (const ev of eventos) {
+        const tipo = ev.entity_type || "(sem tipo)";
+        casamento.porTipoDeEntidade[tipo] = (casamento.porTipoDeEntidade[tipo] || 0) + 1;
+        const { lead, chave } = localizarLeadDoEvento(ev, origem, porLead, leadDoContato);
+        if (lead) {
+          casamento.porCaminho[chave]++;
+          juntar(lead, ev);
+        } else {
+          eventosSemLead++;
+          if (casamento.amostraSemLead.length < 5) casamento.amostraSemLead.push(resumoDoEvento(ev));
+        }
+      }
+    };
+    casar(doLead, "leads");
+    casar(doContato, "contacts");
+    const eventosDoKommo = doLead.length + doContato.length;
+
+    // Plano B: se nenhum evento casou com os leads do painel, pede as mensagens
+    // lead por lead, como a ficha faz, só para os leads que podem ter sido abordados.
+    let varianteFinal = variante;
+    let leadsConsultados = null;
+    if (eventosDoKommo > 0 && eventosSemLead === eventosDoKommo) {
+      const alternativo = await eventosDeMensagemLeadPorLead(leads, { desdeTs: periodo.deTs, ateTs: periodo.ateTs });
+      leadsConsultados = alternativo.consultados;
+      if (alternativo.total > 0) {
+        eventosPorLead.clear();
+        for (const [id, evs] of alternativo.eventosPorLead) eventosPorLead.set(id, evs);
+        varianteFinal = `lead por lead (${alternativo.consultados} leads consultados)`;
+      }
     }
     const valor = {
       inicio: periodo.inicio,
       fim: periodo.fim,
       // O que o Kommo devolveu, para o painel explicar um zero: nenhum evento, ou
       // eventos que não casam com os leads do painel.
-      eventosDoKommo: doLead.length + doContato.length,
+      eventosDoKommo,
       eventosSemLead,
-      variante,
+      variante: varianteFinal,
+      leadsConsultados,
+      casamento,
       ...abordagensDosEventos({ eventosPorLead, leadsPorId: porLead, deTs: periodo.deTs, ateTs: periodo.ateTs, nomesDosUsuarios: usuarios }),
     };
-    cacheAbordagens.set(chave, { valor, ate: Date.now() + 60 * 1000 });
+    const minutosEmMemoria = leadsConsultados ? 5 : 1;
+    cacheAbordagens.set(chave, { valor, ate: Date.now() + minutosEmMemoria * 60 * 1000 });
     if (cacheAbordagens.size > 20) cacheAbordagens.delete(cacheAbordagens.keys().next().value);
     res.json(valor);
   } catch (erro) {
@@ -2406,7 +2464,24 @@ app.get("/api/diagnostico/mensagens", async (req, res) => {
     ];
     const resultados = [];
     for (const [nome, params] of testes) resultados.push({ teste: nome, ...(await kommo.amostraDeEventos(params)) });
-    res.json({ dias, de: iso(de), ate: iso(ate), resultados });
+    // Quem enviou as mensagens: mensagens com o nome de uma pessoa e mensagens sem
+    // autor. Mostra se o que a equipe fala pelo WhatsApp chega ao Kommo com autor.
+    const consulta = { desdeTs: de, ateTs: ate, tipos: saida };
+    const [doLead, doContato, usuarios] = await Promise.all([
+      kommo.listarEventosDeMensagem("leads", consulta),
+      kommo.listarEventosDeMensagem("contacts", consulta),
+      nomesDosUsuarios(),
+    ]);
+    const autores = {};
+    const canais = {};
+    for (const ev of [...doLead, ...doContato]) {
+      const id = Number(ev.created_by);
+      const quem = id ? usuarios.get(id) || `usuário ${id}` : "sem autor (robô, automação ou celular)";
+      autores[quem] = (autores[quem] || 0) + 1;
+      const canal = ev.value_after?.[0]?.message?.origin || "(sem canal)";
+      canais[canal] = (canais[canal] || 0) + 1;
+    }
+    res.json({ dias, de: iso(de), ate: iso(ate), mensagensEnviadas: { total: doLead.length + doContato.length, porAutor: autores, porCanal: canais }, resultados });
   } catch (erro) {
     responderErro(res, erro, "Falha ao diagnosticar as mensagens");
   }

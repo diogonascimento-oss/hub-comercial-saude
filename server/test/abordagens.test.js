@@ -124,3 +124,52 @@ test("nenhuma variante traz eventos: devolve vazio e o nome da última tentada",
   assert.deepEqual([r.doLead, r.doContato, r.variante], [[], [], VARIANTES_DA_CONSULTA.at(-1).nome]);
   assert.equal(chamadas.length, VARIANTES_DA_CONSULTA.length * 2);
 });
+
+// ---- ligação do evento ao lead, e separação das mensagens sem autor ----
+import { localizarLeadDoEvento, resumoDoEvento } from "../abordagens.js";
+
+const mapas = () => {
+  const l1 = lead(1, { contatoId: 501 });
+  return { l1, leadsPorId: new Map([["1", l1]]), leadDoContato: new Map([["501", l1]]) };
+};
+
+test("o evento casa pelo id da entidade, seja lead ou contato", () => {
+  const { l1, leadsPorId, leadDoContato } = mapas();
+  assert.deepEqual(localizarLeadDoEvento({ entity_type: "lead", entity_id: 1 }, "leads", leadsPorId, leadDoContato), { lead: l1, chave: "entity_id" });
+  assert.deepEqual(localizarLeadDoEvento({ entity_type: "contact", entity_id: 501 }, "contacts", leadsPorId, leadDoContato), { lead: l1, chave: "entity_id" });
+});
+
+test("sem o tipo da entidade, vale a consulta de onde o evento veio", () => {
+  const { l1, leadsPorId, leadDoContato } = mapas();
+  assert.equal(localizarLeadDoEvento({ entity_id: 501 }, "contacts", leadsPorId, leadDoContato).lead, l1);
+  assert.equal(localizarLeadDoEvento({ entity_id: 501 }, "leads", leadsPorId, leadDoContato).lead, null);
+});
+
+test("quando o id da entidade não casa, tenta o lead e o contato indicados dentro da mensagem", () => {
+  const { l1, leadsPorId, leadDoContato } = mapas();
+  const porLead = { entity_type: "talk", entity_id: 999, value_after: [{ message: { element_id: 1, element_type: 2 } }] };
+  assert.deepEqual(localizarLeadDoEvento(porLead, "leads", leadsPorId, leadDoContato), { lead: l1, chave: "element_id" });
+  const porContato = { entity_type: "talk", entity_id: 999, value_after: [{ message: { contact_id: 501 } }] };
+  assert.deepEqual(localizarLeadDoEvento(porContato, "leads", leadsPorId, leadDoContato), { lead: l1, chave: "contact_id" });
+  assert.deepEqual(localizarLeadDoEvento({ entity_type: "talk", entity_id: 999 }, "leads", leadsPorId, leadDoContato), { lead: null, chave: null });
+});
+
+test("o resumo do evento para diagnóstico não leva texto de conversa", () => {
+  const r = resumoDoEvento({ type: "outgoing_chat_message", entity_type: "lead", entity_id: 7, created_by: 0, value_after: [{ message: { id: "m", talk_id: 3, origin: "waba", text: "segredo" } }] });
+  assert.equal(JSON.stringify(r).includes("segredo"), false);
+  assert.equal(r.mensagem.origem, "waba");
+});
+
+test("as mensagens sem autor ficam separadas por lead e dia, sem entrar na conta das pessoas", () => {
+  const r = calcular({
+    1: [envio("2026-11-03T09:00:00-03:00", 7), envio("2026-11-03T09:05:00-03:00", 0), envio("2026-11-03T09:06:00-03:00", 0)],
+    2: [envio("2026-11-04T10:00:00-03:00", 0)],
+  });
+  assert.equal(r.total, 1);
+  assert.deepEqual(r.semAutorRegistros, [
+    { leadId: "1", dia: "2026-11-03", mensagens: 2 },
+    { leadId: "2", dia: "2026-11-04", mensagens: 1 },
+  ]);
+  assert.deepEqual(r.semAutor, { mensagens: 3, leads: 2 });
+  assert.ok(r.leads["2"], "o lead só com mensagem sem autor também tem os dados de campanha e etapa");
+});
