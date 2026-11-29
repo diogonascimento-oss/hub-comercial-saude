@@ -11,6 +11,8 @@ let chaveDasAbordagens = "";
 let carregandoAbordagens = false;
 let janelaDasAbordagens = 120;
 
+const TODOS_OS_SDRS = "TODOS";
+const SEM_SDR = "SEM_SDR";
 const TODAS = "TODAS";
 const VOCE = "VOCE";
 const AUTOMACAO = "AUTOMACAO";
@@ -19,7 +21,14 @@ const rotuloDoDia = (dia) =>
   new Date(`${dia}T12:00:00-03:00`).toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" });
 const dataBrDoDia = (dia) => dia.split("-").reverse().join("/");
 
-const daCampanhaEscolhida = (r) => campanhaSelecionada === "TODAS" || abordagens.leads[r.leadId]?.campanha === campanhaSelecionada;
+// Filtro da campanha escolhida na aba e do SDR responsável pelo lead. O número de
+// WhatsApp é compartilhado, então a conversa é atribuída ao SDR do lead no Kommo.
+function daCampanhaEscolhida(r) {
+  const l = abordagens.leads[r.leadId];
+  const sdr = $("sdrAbordagens").value || TODOS_OS_SDRS;
+  const doSdr = sdr === TODOS_OS_SDRS || (l?.sdr || "") === (sdr === SEM_SDR ? "" : sdr);
+  return doSdr && (campanhaSelecionada === "TODAS" || l?.campanha === campanhaSelecionada);
+}
 const separouAbordagens = () => Boolean(abordagens?.classificacao?.funcionou);
 
 // Cada grupo devolve linhas { leadId, dia, mensagens, tipo }, já filtradas pela campanha.
@@ -53,6 +62,14 @@ async function carregarAbordagens(forcar = false) {
       ? `<option value="${TODAS}">Todas (você e automação)</option><option value="${VOCE}">Você (estimado)</option><option value="${AUTOMACAO}">Automação</option>`
       : `<option value="${TODAS}">Todas (juntas)</option>`;
     $("quemAbordou").value = [...$("quemAbordou").options].some((o) => o.value === escolhida) ? escolhida : TODAS;
+    // SDRs dos leads com mensagem, para filtrar.
+    const sdrEscolhido = $("sdrAbordagens").value || TODOS_OS_SDRS;
+    const sdrs = [...new Set(Object.values(abordagens.leads).map((l) => l.sdr || ""))];
+    $("sdrAbordagens").innerHTML =
+      `<option value="${TODOS_OS_SDRS}">Todos</option>` +
+      sdrs.filter(Boolean).sort((a, b) => a.localeCompare(b, "pt-BR")).map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("") +
+      (sdrs.includes("") ? `<option value="${SEM_SDR}">(sem SDR)</option>` : "");
+    $("sdrAbordagens").value = [...$("sdrAbordagens").options].some((o) => o.value === sdrEscolhido) ? sdrEscolhido : TODOS_OS_SDRS;
     renderizarAbordagens();
   } catch (erro) {
     abordagens = null;
@@ -153,6 +170,7 @@ function renderizarAbordagens() {
       <summary class="cursor-pointer hover:text-ink">Como o painel separa você da automação</summary>
       <div class="mt-2 space-y-2 max-w-3xl">
         <p>O que você manda pelo WhatsApp do celular chega ao Kommo sem autor, igual ao que o robô manda. Para separar, o painel olha se a automação mexeu num campo do lead perto do horário da mensagem${r.campos.length ? ` (${esc(r.campos.join(", "))})` : ""}. Se mexeu, a mensagem é da automação. Se não, é provável que seja sua. <strong>É uma estimativa.</strong></p>
+        <p>O filtro <strong>SDR do lead</strong> atribui a conversa ao SDR responsável pelo lead no Kommo, porque o número de WhatsApp é compartilhado. Mensagens de closers ou farmers em leads daquele SDR também entram na conta dele.</p>
         ${
           separou
             ? `<p>Registros da automação encontrados no período: ${numero(r.eventos)}. Conferência: escolha um dia em que você sabe quantos leads abordou e compare com "Você (estimado)". Se vier muito mais, aumente a janela; se vier menos, diminua.</p>
@@ -216,6 +234,7 @@ function baixarAbordagensCsv() {
 }
 
 $("quemAbordou").addEventListener("change", renderizarAbordagens);
+$("sdrAbordagens").addEventListener("change", renderizarAbordagens);
 $("btnVerAbordados").addEventListener("click", abrirAbordados);
 $("btnCsvAbordagens").addEventListener("click", baixarAbordagensCsv);
 $("corpoAbordagens").addEventListener("click", (e) => {

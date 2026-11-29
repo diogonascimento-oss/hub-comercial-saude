@@ -247,3 +247,12 @@ test("mensagem de pessoa com autor continua só nas pessoas, e não entra na sep
   assert.equal(r.total, 1);
   assert.equal(r.automacaoRegistros.length + r.manualRegistros.length, 0);
 });
+
+test("o SDR responsável do lead vai junto, para filtrar as abordagens por SDR", () => {
+  const r = calcular({ 1: [envio("2026-11-03T09:00:00-03:00", 7)], 2: [envio("2026-11-03T09:00:00-03:00", 7)] }, [
+    lead(1, { responsaveis: { sdr: "Diogo", closer: "Gabriel" } }),
+    lead(2),
+  ]);
+  assert.equal(r.leads["1"].sdr, "Diogo");
+  assert.equal(r.leads["2"].sdr, "", "sem SDR no lead, fica vazio");
+});

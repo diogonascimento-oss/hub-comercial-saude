@@ -170,7 +170,7 @@ export function abordagensDosEventos({ eventosPorLead, leadsPorId, deTs, ateTs, 
   // Os leads dos dois grupos (com autor e sem autor), para a campanha e a etapa.
   for (const id of new Set([...abordados, ...registrosSemAutor.map((r) => r.leadId)])) {  // os três grupos, sem repetir
     const l = leadsPorId.get(id);
-    leads[id] = { id: l.id, nome: l.nome, telefone: l.telefone, campanha: l.campanha, etapa: l.etapa, situacao: situacaoDoLead(l.etapa), marcaPre: l.marcaPre || "" };
+    leads[id] = { id: l.id, nome: l.nome, telefone: l.telefone, campanha: l.campanha, sdr: l.responsaveis?.sdr || "", etapa: l.etapa, situacao: situacaoDoLead(l.etapa), marcaPre: l.marcaPre || "" };
   }
   return {
     total: abordados.size,
