@@ -213,21 +213,39 @@ for (const [indice, funil] of funis.entries()) {
 
 // Mensagens de chat simuladas (só horários e direção, como o Kommo entrega),
 // registradas no contato de cada lead.
+// Verdade das mensagens enviadas, para testar a separação entre pessoa, robô e
+// celular: o robô deixa rastro num campo da cadência; o celular não deixa nenhum.
+const VERDADE_DAS_MENSAGENS = [];
 for (const lead of leads) {
   const contato = lead._embedded.contacts[0].id;
   let t = lead.created_at + 30;
   const quantas = Math.floor(entre(2, 9));
   for (let i = 0; i < quantas && t < AGORA; i++) {
     const recebida = i % 2 === 0;
+    const quem = recebida ? null : chance(0.35) ? "pessoa" : chance(0.6) ? "robo" : "celular";
     eventos.push({
       id: String(++proximoEvento),
       type: recebida ? "incoming_chat_message" : "outgoing_chat_message",
       entity_id: contato,
       entity_type: "contact",
       created_at: Math.floor(t),
-      created_by: recebida ? 0 : chance(0.5) ? 0 : 11,
+      created_by: quem === "pessoa" ? 11 : 0,
       value_after: [{ message: { id: `msg${proximoEvento}`, origin: "waba", talk_id: lead.id } }],
     });
+    if (quem) VERDADE_DAS_MENSAGENS.push({ leadId: lead.id, ts: Math.floor(t), quem });
+    if (quem === "robo") {
+      // O robô mexe num campo da cadência alguns segundos depois de enviar.
+      const campo = chance(0.5) ? 8001 : 8002;
+      eventos.push({
+        id: String(++proximoEvento),
+        type: `custom_field_${campo}_value_changed`,
+        entity_id: lead.id,
+        entity_type: "lead",
+        created_at: Math.floor(t) + Math.floor(entre(1, 20)),
+        created_by: 0,
+        value_after: [{ custom_field_value: { field_id: campo, text: "passo" } }],
+      });
+    }
     t += recebida ? entre(60, 6 * HORA) : entre(5 * 60, 30 * HORA);
   }
 }
@@ -285,7 +303,7 @@ app.get("/api/v4/leads/pipelines", (req, res) =>
 );
 
 app.get("/api/v4/leads/custom_fields", (req, res) =>
-  res.json({ _embedded: { custom_fields: [{ id: 7001, name: "Motivo de desqualificação", code: null, type: "select" }, { id: 7002, name: "Descrição", code: null, type: "textarea" }, { id: 7003, name: "Data da Reunião", code: null, type: "date_time" }, { id: 7010, name: "Mensalidade da escola", code: null, type: "text" }, { id: 7011, name: "Escola particular?", code: null, type: "select" }, { id: 7020, name: "Filho com deficiência?", code: null, type: "select" }, { id: 7030, name: "Tipo de plano", code: null, type: "select" }, { id: 7031, name: "Mensalidade do plano", code: null, type: "text" }, { id: 7032, name: "Recebeu aumento recentemente?", code: null, type: "select" }] } }),
+  res.json({ _embedded: { custom_fields: [{ id: 8001, name: "Cadência: passo", code: null, type: "numeric" }, { id: 8002, name: "Automação: controle (sistema)", code: null, type: "textarea" }, { id: 7001, name: "Motivo de desqualificação", code: null, type: "select" }, { id: 7002, name: "Descrição", code: null, type: "textarea" }, { id: 7003, name: "Data da Reunião", code: null, type: "date_time" }, { id: 7010, name: "Mensalidade da escola", code: null, type: "text" }, { id: 7011, name: "Escola particular?", code: null, type: "select" }, { id: 7020, name: "Filho com deficiência?", code: null, type: "select" }, { id: 7030, name: "Tipo de plano", code: null, type: "select" }, { id: 7031, name: "Mensalidade do plano", code: null, type: "text" }, { id: 7032, name: "Recebeu aumento recentemente?", code: null, type: "select" }] } }),
 );
 
 app.get("/api/v4/leads", (req, res) => {
@@ -442,6 +460,9 @@ app.get("/api/v4/events", (req, res) => {
   if (f.created_at?.to) lista = lista.filter((e) => e.created_at <= Number(f.created_at.to));
   paginar(req, res, "events", lista.slice().sort((a, b) => b.created_at - a.created_at));
 });
+
+// Só para testes: o que cada mensagem enviada simulada realmente foi.
+app.get("/api/v4/__verdade", (req, res) => res.json(VERDADE_DAS_MENSAGENS));
 
 app.listen(PORTA, () => {
   console.log(`Kommo simulado na porta ${PORTA}: ${leads.length} leads, ${eventos.length} eventos (dados fictícios).`);

@@ -349,3 +349,9 @@ export const PRE_QUALIFICACAO = {
     ],
   },
 };
+
+// Campos que só a automação mexe (Make, Salesbot, lembretes). Quando um deles
+// muda, a mensagem sem autor enviada naquele momento foi da automação; sem esse
+// rastro, ela é provavelmente de uma pessoa falando pelo celular. Confere pelo
+// nome do campo no Kommo.
+export const CAMPOS_DE_AUTOMACAO = [/^cad[êe]ncia:/i, /\(sistema\)/i, /aviso fora do expediente/i, /^agenda: op[çc][ãa]o/i, /tintin/i];

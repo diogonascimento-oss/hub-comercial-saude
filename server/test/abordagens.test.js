@@ -173,3 +173,77 @@ test("as mensagens sem autor ficam separadas por lead e dia, sem entrar na conta
   assert.deepEqual(r.semAutor, { mensagens: 3, leads: 2 });
   assert.ok(r.leads["2"], "o lead só com mensagem sem autor também tem os dados de campanha e etapa");
 });
+
+// ---- separação das mensagens sem autor pelo rastro da automação ----
+import { distanciaAoMaisProximo } from "../abordagens.js";
+
+test("distância ao registro mais próximo: antes, depois, entre dois e lista vazia", () => {
+  assert.equal(distanciaAoMaisProximo([], 100), null);
+  assert.equal(distanciaAoMaisProximo(undefined, 100), null);
+  assert.equal(distanciaAoMaisProximo([100, 200, 400], 90), 10);
+  assert.equal(distanciaAoMaisProximo([100, 200, 400], 450), 50);
+  assert.equal(distanciaAoMaisProximo([100, 200, 400], 290), 90);
+  assert.equal(distanciaAoMaisProximo([100, 200, 400], 200), 0);
+});
+
+const comRastro = (porLead, rastros, janelaSeg) =>
+  abordagensDosEventos({
+    eventosPorLead: new Map(Object.entries(porLead)),
+    leadsPorId: new Map([lead(1), lead(2), lead(3)].map((l) => [String(l.id), l])),
+    deTs: DE,
+    ateTs: ATE,
+    nomesDosUsuarios: usuarios,
+    rastrosPorLead: new Map(Object.entries(rastros).map(([id, lista]) => [id, lista.map(ts).sort((a, b) => a - b)])),
+    janelaSeg,
+  });
+
+test("mensagem sem autor perto de um rastro da automação é da automação; a sem rastro é provável celular", () => {
+  const r = comRastro(
+    {
+      1: [envio("2026-11-03T10:00:00-03:00", 0), envio("2026-11-03T15:00:00-03:00", 0)],
+    },
+    { 1: ["2026-11-03T10:00:08-03:00"] },
+    120,
+  );
+  assert.deepEqual(r.automacaoRegistros, [{ leadId: "1", dia: "2026-11-03", mensagens: 1 }]);
+  assert.deepEqual(r.manualRegistros, [{ leadId: "1", dia: "2026-11-03", mensagens: 1 }]);
+  assert.equal(r.classificacao.funcionou, true);
+  assert.equal(r.semAutorRegistros[0].mensagens, 2, "a união continua somando as duas");
+});
+
+test("a janela decide: o mesmo rastro a 90 s conta como automação com 120 s e não com 60 s", () => {
+  const eventos = { 1: [envio("2026-11-03T10:00:00-03:00", 0)] };
+  const rastros = { 1: ["2026-11-03T10:01:30-03:00"] };
+  assert.equal(comRastro(eventos, rastros, 120).automacaoRegistros.length, 1);
+  const estreita = comRastro(eventos, rastros, 60);
+  assert.equal(estreita.automacaoRegistros.length, 0);
+  assert.equal(estreita.manualRegistros.length, 1);
+});
+
+test("o rastro de outro lead não vale: só conta o do próprio lead", () => {
+  const r = comRastro({ 1: [envio("2026-11-03T10:00:00-03:00", 0)] }, { 2: ["2026-11-03T10:00:05-03:00"] }, 120);
+  assert.equal(r.automacaoRegistros.length, 0);
+  assert.equal(r.manualRegistros.length, 1);
+});
+
+test("sem nenhum rastro no período, não há como separar: as sem autor ficam só na união", () => {
+  const r = comRastro({ 1: [envio("2026-11-03T10:00:00-03:00", 0)] }, {}, 120);
+  assert.equal(r.classificacao.funcionou, false);
+  assert.deepEqual([r.automacaoRegistros.length, r.manualRegistros.length], [0, 0]);
+  assert.equal(r.semAutorRegistros.length, 1);
+});
+
+test("o histograma mostra a que distância da automação cada mensagem sem autor está", () => {
+  const r = comRastro(
+    { 1: [envio("2026-11-03T10:00:00-03:00", 0), envio("2026-11-03T11:00:00-03:00", 0), envio("2026-11-03T14:00:00-03:00", 0)], 2: [envio("2026-11-03T10:00:00-03:00", 0)] },
+    { 1: ["2026-11-03T10:00:03-03:00", "2026-11-03T11:00:50-03:00"] },
+    120,
+  );
+  assert.deepEqual(r.classificacao.distribuicao, { ate5s: 1, ate30s: 0, ate2min: 1, ate10min: 0, mais10min: 1, semRastro: 1 });
+});
+
+test("mensagem de pessoa com autor continua só nas pessoas, e não entra na separação", () => {
+  const r = comRastro({ 1: [envio("2026-11-03T10:00:00-03:00", 7)] }, { 1: ["2026-11-03T10:00:02-03:00"] }, 120);
+  assert.equal(r.total, 1);
+  assert.equal(r.automacaoRegistros.length + r.manualRegistros.length, 0);
+});

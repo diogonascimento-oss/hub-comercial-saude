@@ -126,6 +126,16 @@ export async function listarMudancasDeEtapaPorIds(ids) {
   return achados;
 }
 
+// Mudanças de campo dos leads (custom_field_<id>_value_changed) no período. Servem
+// de rastro de quando a automação mexeu num campo, para separar as mensagens dela.
+export function listarMudancasDeCampos(idsDosCampos, { desdeTs = null, ateTs = null } = {}) {
+  const tipos = idsDosCampos.map((id) => `custom_field_${id}_value_changed`).join(",");
+  const params = { "filter[entity]": "leads", "filter[type]": tipos };
+  if (desdeTs) params["filter[created_at][from]"] = desdeTs;
+  if (ateTs) params["filter[created_at][to]"] = ateTs;
+  return listarTudo("/events", "events", params);
+}
+
 // Todas as mudanças de etapa de um lead, sem limite de data.
 export function listarMudancasDeEtapaDoLead(leadId) {
   return listarTudo("/events", "events", {

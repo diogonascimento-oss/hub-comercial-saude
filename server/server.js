@@ -26,6 +26,7 @@ import {
   RESPONSAVEIS,
   AGENDA,
   FUNIS_VIGIADOS,
+  CAMPOS_DE_AUTOMACAO,
 } from "./config.js";
 import * as kommo from "./kommo.js";
 import * as google from "./google.js";
@@ -2361,16 +2362,59 @@ async function eventosDeMensagemLeadPorLead(leads, { desdeTs, ateTs }) {
   return { eventosPorLead, total, consultados: candidatos.length };
 }
 
+// Rastro da automação: mudanças, no período, nos campos que só ela mexe (cadência,
+// aviso fora do expediente, controles do sistema...). Uma falha aqui não derruba as
+// abordagens: sem rastro, as mensagens sem autor só ficam juntas.
+async function rastroDaAutomacao(periodo) {
+  try {
+    const campos = (await camposDaConta()).filter((c) => CAMPOS_DE_AUTOMACAO.some((re) => re.test(c.name || "")));
+    if (!campos.length) return { campos: [], eventos: [] };
+    const eventos = await kommo.listarMudancasDeCampos(campos.map((c) => c.id), { desdeTs: periodo.deTs, ateTs: periodo.ateTs });
+    return { campos, eventos };
+  } catch (erro) {
+    console.error("Falha ao buscar o rastro da automação:", erro.message);
+    return { campos: [], eventos: [] };
+  }
+}
+
+// Resultado das abordagens a partir do que veio do Kommo e da janela escolhida.
+function montarAbordagens(base, janelaSeg) {
+  return {
+    inicio: base.periodo.inicio,
+    fim: base.periodo.fim,
+    // O que o Kommo devolveu, para o painel explicar um zero: nenhum evento, ou
+    // eventos que não casam com os leads do painel.
+    eventosDoKommo: base.eventosDoKommo,
+    eventosSemLead: base.eventosSemLead,
+    variante: base.variante,
+    leadsConsultados: base.leadsConsultados,
+    casamento: base.casamento,
+    rastro: base.rastro,
+    ...abordagensDosEventos({
+      eventosPorLead: base.eventosPorLead,
+      leadsPorId: base.porLead,
+      deTs: base.periodo.deTs,
+      ateTs: base.periodo.ateTs,
+      nomesDosUsuarios: base.usuarios,
+      rastrosPorLead: base.rastrosPorLead,
+      janelaSeg,
+    }),
+  };
+}
+
 const cacheAbordagens = new Map();
 app.get("/api/abordagens", async (req, res) => {
   const periodo = lerPeriodo(req);
   if (!periodo) return res.status(400).json({ error: "Informe inicio e fim (AAAA-MM-DD)." });
   if (periodo.ateTs - periodo.deTs > 62 * 86400) return res.status(400).json({ error: "Para as abordagens, escolha um período de até 62 dias." });
   try {
+    // Janela, em segundos, para uma mensagem sem autor valer como da automação.
+    const janelaSeg = Math.min(900, Math.max(10, Math.round(Number(req.query.janela)) || 120));
     const chave = `${periodo.deTs}-${periodo.ateTs}`;
     const guardado = cacheAbordagens.get(chave);
-    if (guardado && guardado.ate > Date.now()) return res.json(guardado.valor);
-    const [{ leads }, usuarios] = await Promise.all([obterLeads(), nomesDosUsuarios()]);
+    // O que veio do Kommo fica em memória; trocar a janela só refaz a conta.
+    if (guardado && guardado.ate > Date.now()) return res.json(montarAbordagens(guardado.base, janelaSeg));
+    const [{ leads }, usuarios, rastro] = await Promise.all([obterLeads(), nomesDosUsuarios(), rastroDaAutomacao(periodo)]);
     // Se o Kommo não aceitar o pedido mais específico e devolver vazio, tenta os
     // parecidos com o da rota "sem resposta".
     const { doLead, doContato, variante } = await eventosDeMensagemComAlternativas((entidade, consulta) => kommo.listarEventosDeMensagem(entidade, consulta), {
@@ -2420,22 +2464,32 @@ app.get("/api/abordagens", async (req, res) => {
         varianteFinal = `lead por lead (${alternativo.consultados} leads consultados)`;
       }
     }
-    const valor = {
-      inicio: periodo.inicio,
-      fim: periodo.fim,
-      // O que o Kommo devolveu, para o painel explicar um zero: nenhum evento, ou
-      // eventos que não casam com os leads do painel.
+    // Instantes em que a automação mexeu num campo de cada lead, em ordem.
+    const rastrosPorLead = new Map();
+    for (const ev of rastro.eventos) {
+      const lead = porLead.get(String(ev.entity_id));
+      if (!lead) continue;
+      if (!rastrosPorLead.has(String(lead.id))) rastrosPorLead.set(String(lead.id), []);
+      rastrosPorLead.get(String(lead.id)).push(Number(ev.created_at));
+    }
+    for (const lista of rastrosPorLead.values()) lista.sort((x, y) => x - y);
+    const base = {
+      periodo,
+      porLead,
+      usuarios,
+      eventosPorLead,
+      rastrosPorLead,
       eventosDoKommo,
       eventosSemLead,
       variante: varianteFinal,
       leadsConsultados,
       casamento,
-      ...abordagensDosEventos({ eventosPorLead, leadsPorId: porLead, deTs: periodo.deTs, ateTs: periodo.ateTs, nomesDosUsuarios: usuarios }),
+      rastro: { campos: rastro.campos.map((c) => c.name), eventos: rastro.eventos.length },
     };
     const minutosEmMemoria = leadsConsultados ? 5 : 1;
-    cacheAbordagens.set(chave, { valor, ate: Date.now() + minutosEmMemoria * 60 * 1000 });
+    cacheAbordagens.set(chave, { base, ate: Date.now() + minutosEmMemoria * 60 * 1000 });
     if (cacheAbordagens.size > 20) cacheAbordagens.delete(cacheAbordagens.keys().next().value);
-    res.json(valor);
+    res.json(montarAbordagens(base, janelaSeg));
   } catch (erro) {
     responderErro(res, erro, "Falha ao calcular as abordagens");
   }

@@ -66,6 +66,25 @@ export function resumoDoEvento(ev) {
   };
 }
 
+// Distância, em segundos, do registro mais próximo de uma lista ordenada de
+// instantes; null se a lista estiver vazia ou não existir.
+export function distanciaAoMaisProximo(ordenados, t) {
+  if (!ordenados?.length) return null;
+  let a = 0;
+  let b = ordenados.length;
+  while (a < b) {
+    const meio = (a + b) >> 1;
+    if (ordenados[meio] < t) a = meio + 1;
+    else b = meio;
+  }
+  const depois = a < ordenados.length ? Math.abs(ordenados[a] - t) : Infinity;
+  const antes = a > 0 ? Math.abs(t - ordenados[a - 1]) : Infinity;
+  return Math.min(antes, depois);
+}
+
+const FAIXAS_DE_DISTANCIA = [[5, "ate5s"], [30, "ate30s"], [120, "ate2min"], [600, "ate10min"]];
+const faixaDaDistancia = (d) => (d === null ? "semRastro" : FAIXAS_DE_DISTANCIA.find(([limite]) => d <= limite)?.[1] || "mais10min");
+
 // Onde o lead está hoje, em três grupos: já agendou (ou foi além), foi
 // desqualificado ou segue em andamento.
 export function situacaoDoLead(etapa) {
@@ -76,24 +95,41 @@ export function situacaoDoLead(etapa) {
 // eventosPorLead: Map(idDoLead -> eventos de mensagem enviada do lead e do contato).
 // Um lead conta uma vez por dia e por pessoa, qualquer que seja o número de
 // mensagens, e mesmo que tenha sido abordado em outros dias.
-export function abordagensDosEventos({ eventosPorLead, leadsPorId, deTs, ateTs, nomesDosUsuarios = new Map() }) {
+// rastrosPorLead: Map(idDoLead -> instantes ordenados em que a automação mexeu num
+// campo do lead). Com ele, a mensagem sem autor enviada a até janelaSeg de um
+// desses instantes é da automação; a que não tem rastro por perto é tratada como
+// de uma pessoa falando pelo celular (estimativa). Sem rastro nenhum no período,
+// não há como separar e as mensagens sem autor ficam juntas.
+export function abordagensDosEventos({ eventosPorLead, leadsPorId, deTs, ateTs, nomesDosUsuarios = new Map(), rastrosPorLead = new Map(), janelaSeg = 120 }) {
   const registros = []; // um por lead, dia e pessoa
   const registrosSemAutor = []; // um por lead e dia, das mensagens sem autor
+  const registrosAutomacao = []; // idem, das que têm o rastro da automação por perto
+  const registrosManual = []; // idem, das sem autor e sem rastro (provável celular)
+  const separa = [...rastrosPorLead.values()].some((lista) => lista.length > 0);
+  const distribuicao = { ate5s: 0, ate30s: 0, ate2min: 0, ate10min: 0, mais10min: 0, semRastro: 0 };
   let mensagensSemAutor = 0;
   const leadsSemAutor = new Set();
   for (const [leadId, eventos] of eventosPorLead) {
     if (!leadsPorId.get(String(leadId))) continue;
     const agrupadas = new Map();
     const semAutorDoLead = new Map();
+    const automacaoDoLead = new Map();
+    const manualDoLead = new Map();
+    const somarNoDia = (mapa, dia) => {
+      const x = mapa.get(dia) || { leadId: String(leadId), dia, mensagens: 0 };
+      x.mensagens++;
+      mapa.set(dia, x);
+    };
     for (const m of mensagensDosEventos(eventos, nomesDosUsuarios)) {
       if (m.direcao !== "enviada" || m.ts < deTs || m.ts > ateTs) continue;
       if (!m.daEquipe) {
         mensagensSemAutor++;
         leadsSemAutor.add(String(leadId));
         const diaSemAutor = diaDeRecife(m.ts);
-        const s = semAutorDoLead.get(diaSemAutor) || { leadId: String(leadId), dia: diaSemAutor, mensagens: 0 };
-        s.mensagens++;
-        semAutorDoLead.set(diaSemAutor, s);
+        somarNoDia(semAutorDoLead, diaSemAutor);
+        const distancia = distanciaAoMaisProximo(rastrosPorLead.get(String(leadId)), m.ts);
+        distribuicao[faixaDaDistancia(distancia)]++;
+        if (separa) somarNoDia(distancia !== null && distancia <= janelaSeg ? automacaoDoLead : manualDoLead, diaSemAutor);
         continue;
       }
       const dia = diaDeRecife(m.ts);
@@ -104,8 +140,13 @@ export function abordagensDosEventos({ eventosPorLead, leadsPorId, deTs, ateTs, 
     }
     registros.push(...agrupadas.values());
     registrosSemAutor.push(...semAutorDoLead.values());
+    registrosAutomacao.push(...automacaoDoLead.values());
+    registrosManual.push(...manualDoLead.values());
   }
-  registrosSemAutor.sort((a, b) => a.dia.localeCompare(b.dia) || a.leadId.localeCompare(b.leadId));
+  const porDiaELead = (a, b) => a.dia.localeCompare(b.dia) || a.leadId.localeCompare(b.leadId);
+  registrosSemAutor.sort(porDiaELead);
+  registrosAutomacao.sort(porDiaELead);
+  registrosManual.sort(porDiaELead);
   registros.sort((a, b) => a.dia.localeCompare(b.dia) || a.pessoa.localeCompare(b.pessoa, "pt-BR") || a.leadId.localeCompare(b.leadId));
 
   const somar = (chaveDe) => {
@@ -127,7 +168,7 @@ export function abordagensDosEventos({ eventosPorLead, leadsPorId, deTs, ateTs, 
   const abordados = new Set(registros.map((r) => r.leadId));
   const leads = {};
   // Os leads dos dois grupos (com autor e sem autor), para a campanha e a etapa.
-  for (const id of new Set([...abordados, ...registrosSemAutor.map((r) => r.leadId)])) {
+  for (const id of new Set([...abordados, ...registrosSemAutor.map((r) => r.leadId)])) {  // os três grupos, sem repetir
     const l = leadsPorId.get(id);
     leads[id] = { id: l.id, nome: l.nome, telefone: l.telefone, campanha: l.campanha, etapa: l.etapa, situacao: situacaoDoLead(l.etapa), marcaPre: l.marcaPre || "" };
   }
@@ -137,6 +178,10 @@ export function abordagensDosEventos({ eventosPorLead, leadsPorId, deTs, ateTs, 
     semAutor: { mensagens: mensagensSemAutor, leads: leadsSemAutor.size },
     // Por lead e dia: mensagens enviadas sem autor (robô, automação ou celular).
     semAutorRegistros: registrosSemAutor,
+    // As mesmas mensagens sem autor, separadas (só se houve rastro da automação).
+    automacaoRegistros: registrosAutomacao,
+    manualRegistros: registrosManual,
+    classificacao: { funcionou: separa, janelaSeg, distribuicao },
     pessoas,
     dias,
     registros,
