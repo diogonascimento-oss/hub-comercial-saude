@@ -32,6 +32,7 @@ import * as kommo from "./kommo.js";
 import * as google from "./google.js";
 import { mensagensDosEventos, resumirMensagens } from "./mensagens.js";
 import { eventosDeMensagemComAlternativas, abordagensDosEventos, localizarLeadDoEvento, resumoDoEvento } from "./abordagens.js";
+import { filtrarLeadsSemAbordagem } from "./sem-abordagem.js";
 import { montarMapeamento, nomeDaEtapa, resolverEtapa } from "./mapeamento.js";
 import { nomeOficialDoResponsavel, numeroDoTexto, normalizarLeads, normalizarEvento, aplicarCorrecoes, idsCorrigidosParaDentroDoPeriodo, aplicarDatasDeCriacao, extrairNome, extrairTelefone, chaveDoTelefone, camposDeOrigemEquivalentes } from "./leads.js";
 import { diasDeCalendario, calcularEscopo, etapasParaInterface, reunioesDoLead } from "./metricas.js";
@@ -2454,6 +2455,7 @@ app.get("/api/leads-sem-abordagem", async (req, res) => {
       }
     }
 
+    const pendentes = filtrarLeadsSemAbordagem(candidatos, periodo, abordados);
     const registros = candidatos.map((lead) => ({
       leadId: String(lead.id),
       nome: lead.nome,
@@ -2470,7 +2472,7 @@ app.get("/api/leads-sem-abordagem", async (req, res) => {
       fim: periodo.fim,
       totalRecebidos: candidatos.length,
       totalAbordados: abordados.size,
-      totalSemAbordagem: candidatos.length - abordados.size,
+      totalSemAbordagem: pendentes.length,
       leads: registros,
       geradoEm: new Date().toISOString(),
     };
