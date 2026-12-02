@@ -2425,33 +2425,22 @@ app.get("/api/leads-sem-abordagem", async (req, res) => {
     const abordados = new Set();
     const agora = Math.floor(Date.now() / 1000);
 
-    // Lotes limitam o tamanho das consultas ao Kommo. Não há corte arbitrário
-    // de quantidade de leads: todos os registros da coorte são verificados.
-    for (let i = 0; i < candidatos.length; i += 40) {
-      const lote = candidatos.slice(i, i + 40);
-      const porId = new Map(lote.map((lead) => [String(lead.id), lead]));
-      const porContato = new Map();
-      for (const lead of lote) {
-        if (!lead.contatoId) continue;
-        const id = String(lead.contatoId);
-        if (!porContato.has(id)) porContato.set(id, []);
-        porContato.get(id).push(lead);
-      }
-      const desdeTs = Math.min(...lote.map((lead) => lead.criadoEm));
-      const [eventosDosLeads, eventosDosContatos] = await Promise.all([
-        kommo.listarEventosDeMensagem("leads", { ids: lote.map((lead) => lead.id), desdeTs, ateTs: agora, tipos: "outgoing_chat_message" }),
-        porContato.size
-          ? kommo.listarEventosDeMensagem("contacts", { ids: [...porContato.keys()], desdeTs, ateTs: agora, tipos: "outgoing_chat_message" })
-          : [],
-      ]);
-      for (const evento of eventosDosLeads) {
+    // O diagnóstico da conta mostrou que o Kommo devolve 204 quando a
+    // entidade é "leads", mas retorna os eventos de saída ao consultar
+    // "contacts". Nessa resposta, entity_type e entity_id identificam o LEAD,
+    // não o contato. Por isso consultamos uma vez, sem filtro de IDs, e cruzamos
+    // os eventos retornados com a coorte local.
+    if (candidatos.length) {
+      const porId = new Map(candidatos.map((lead) => [String(lead.id), lead]));
+      const desdeTs = Math.min(...candidatos.map((lead) => lead.criadoEm));
+      const eventos = await kommo.listarEventosDeMensagem("contacts", {
+        desdeTs,
+        ateTs: agora,
+        tipos: "outgoing_chat_message",
+      });
+      for (const evento of eventos) {
         const lead = porId.get(String(evento.entity_id));
         if (lead && Number(evento.created_at) >= lead.criadoEm) abordados.add(String(lead.id));
-      }
-      for (const evento of eventosDosContatos) {
-        for (const lead of porContato.get(String(evento.entity_id)) || []) {
-          if (Number(evento.created_at) >= lead.criadoEm) abordados.add(String(lead.id));
-        }
       }
     }
 
