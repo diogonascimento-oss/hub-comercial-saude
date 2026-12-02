@@ -32,7 +32,7 @@ import * as kommo from "./kommo.js";
 import * as google from "./google.js";
 import { mensagensDosEventos, resumirMensagens } from "./mensagens.js";
 import { eventosDeMensagemComAlternativas, abordagensDosEventos, localizarLeadDoEvento, resumoDoEvento } from "./abordagens.js";
-import { filtrarLeadsSemAbordagem } from "./sem-abordagem.js";
+import { filtrarLeadsSemAbordagem, marcarLeadsAbordadosPorEventos } from "./sem-abordagem.js";
 import { montarMapeamento, nomeDaEtapa, resolverEtapa } from "./mapeamento.js";
 import { nomeOficialDoResponsavel, numeroDoTexto, normalizarLeads, normalizarEvento, aplicarCorrecoes, idsCorrigidosParaDentroDoPeriodo, aplicarDatasDeCriacao, extrairNome, extrairTelefone, chaveDoTelefone, camposDeOrigemEquivalentes } from "./leads.js";
 import { diasDeCalendario, calcularEscopo, etapasParaInterface, reunioesDoLead } from "./metricas.js";
@@ -2431,17 +2431,13 @@ app.get("/api/leads-sem-abordagem", async (req, res) => {
     // não o contato. Por isso consultamos uma vez, sem filtro de IDs, e cruzamos
     // os eventos retornados com a coorte local.
     if (candidatos.length) {
-      const porId = new Map(candidatos.map((lead) => [String(lead.id), lead]));
       const desdeTs = Math.min(...candidatos.map((lead) => lead.criadoEm));
       const eventos = await kommo.listarEventosDeMensagem("contacts", {
         desdeTs,
         ateTs: agora,
         tipos: "outgoing_chat_message",
       });
-      for (const evento of eventos) {
-        const lead = porId.get(String(evento.entity_id));
-        if (lead && Number(evento.created_at) >= lead.criadoEm) abordados.add(String(lead.id));
-      }
+      marcarLeadsAbordadosPorEventos(eventos, candidatos, abordados);
     }
 
     const pendentes = filtrarLeadsSemAbordagem(candidatos, periodo, abordados);
