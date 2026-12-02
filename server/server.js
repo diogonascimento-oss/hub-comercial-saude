@@ -2454,25 +2454,24 @@ app.get("/api/leads-sem-abordagem", async (req, res) => {
       }
     }
 
-    const semAbordagem = candidatos
-      .filter((lead) => !abordados.has(String(lead.id)))
-      .map((lead) => ({
-        leadId: String(lead.id),
-        nome: lead.nome,
-        telefone: lead.telefone,
-        campanha: lead.campanha,
-        etapa: lead.etapa,
-        sdr: lead.responsaveis?.sdr || "",
-        criadoEm: lead.criadoEm,
-        marcaPre: lead.marcaPre || "",
-      }));
+    const registros = candidatos.map((lead) => ({
+      leadId: String(lead.id),
+      nome: lead.nome,
+      telefone: lead.telefone,
+      campanha: lead.campanha,
+      etapa: lead.etapa,
+      sdr: lead.responsaveis?.sdr || "",
+      criadoEm: lead.criadoEm,
+      marcaPre: lead.marcaPre || "",
+      abordado: abordados.has(String(lead.id)),
+    }));
     const resultado = {
       inicio: periodo.inicio,
       fim: periodo.fim,
       totalRecebidos: candidatos.length,
       totalAbordados: abordados.size,
-      totalSemAbordagem: semAbordagem.length,
-      leads: semAbordagem,
+      totalSemAbordagem: candidatos.length - abordados.size,
+      leads: registros,
       geradoEm: new Date().toISOString(),
     };
     cacheLeadsSemAbordagem.set(chave, { resultado, ate: Date.now() + 60 * 1000 });
