@@ -1,0 +1,34 @@
+name: Testes da API
+
+on:
+  pull_request:
+    paths:
+      - "server/**"
+      - ".github/workflows/test.yml"
+  push:
+    branches:
+      - main
+      - "feat/**"
+    paths:
+      - "server/**"
+      - ".github/workflows/test.yml"
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - name: Instalar dependências
+        run: npm ci
+      - name: Executar testes
+        run: npm test
