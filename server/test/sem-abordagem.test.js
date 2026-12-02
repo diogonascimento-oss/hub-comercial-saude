@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { filtrarLeadsSemAbordagem } from "../sem-abordagem.js";
+import { filtrarLeadsSemAbordagem, marcarLeadsAbordadosPorEventos } from "../sem-abordagem.js";
 
 const periodo = { deTs: 100, ateTs: 200 };
 const lead = (id, criadoEm, etapa = "CONTATO_INICIAL") => ({ id, criadoEm, etapa });
@@ -27,4 +27,22 @@ test("não inclui leads atualmente desqualificados", () => {
 test("aceita IDs abordados em array e compara como texto", () => {
   const resultado = filtrarLeadsSemAbordagem([lead(123, 120)], periodo, [123]);
   assert.equal(resultado.length, 0);
+});
+
+test("associa eventos consultados via contacts pelo ID do lead em entity_id", () => {
+  const leads = [lead(123, 120), lead(456, 130)];
+  const eventos = [
+    { entity_type: "lead", entity_id: 123, created_at: 125 },
+    { entity_type: "lead", entity_id: 456, created_at: 129 },
+    { entity_type: "lead", entity_id: 999, created_at: 140 },
+  ];
+  assert.deepEqual(
+    [...marcarLeadsAbordadosPorEventos(eventos, leads)],
+    ["123"],
+  );
+});
+
+test("não marca lead por mensagem anterior à criação", () => {
+  const eventos = [{ entity_type: "lead", entity_id: 123, created_at: 119 }];
+  assert.equal(marcarLeadsAbordadosPorEventos(eventos, [lead(123, 120)]).size, 0);
 });
