@@ -259,21 +259,22 @@ function filtrarLeadsSemAbordagem() {
   return leadsSemAbordagem.leads.filter((lead) => {
     const campanhaOk = campanhaSelecionada === "TODAS" || lead.campanha === campanhaSelecionada;
     const sdrOk = sdr === TODOS_OS_SDRS || (sdr === SEM_SDR ? !lead.sdr : lead.sdr === sdr);
-    return campanhaOk && sdrOk;
+    return !lead.abordado && campanhaOk && sdrOk;
   });
 }
 
 function renderizarLeadsSemAbordagem() {
   if (!leadsSemAbordagem) return;
   const lista = filtrarLeadsSemAbordagem();
-  const recebidos = leadsSemAbordagem.leads.filter((lead) =>
-    campanhaSelecionada === "TODAS" || lead.campanha === campanhaSelecionada
-  );
+  const sdr = $("sdrSemAbordagem").value || TODOS_OS_SDRS;
+  const recebidos = leadsSemAbordagem.leads.filter((lead) => {
+    const campanhaOk = campanhaSelecionada === "TODAS" || lead.campanha === campanhaSelecionada;
+    const sdrOk = sdr === TODOS_OS_SDRS || (sdr === SEM_SDR ? !lead.sdr : lead.sdr === sdr);
+    return campanhaOk && sdrOk;
+  });
   const totalRecebidos = recebidos.length;
   const totalSemAbordagem = lista.length;
-  const totalAbordados = Math.max(0, totalRecebidos - recebidos.filter((lead) =>
-    leadsSemAbordagem.leads.some((sem) => sem.leadId === lead.leadId)
-  ).length);
+  const totalAbordados = recebidos.filter((lead) => lead.abordado).length;
   $("corpoLeadsSemAbordagem").innerHTML = `
     <div class="flex flex-wrap items-end gap-x-8 gap-y-3">
       <div>
