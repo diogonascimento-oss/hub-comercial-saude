@@ -245,3 +245,103 @@ $("corpoAbordagens").addEventListener("change", (e) => {
   janelaDasAbordagens = Number(e.target.value) || 120;
   carregarAbordagens(true);
 });
+
+
+// --- Leads recebidos sem abordagem -------------------------------------------
+
+let leadsSemAbordagem = null;
+let chaveSemAbordagem = "";
+let carregandoSemAbordagem = false;
+
+function filtrarLeadsSemAbordagem() {
+  if (!leadsSemAbordagem) return [];
+  const sdr = $("sdrSemAbordagem").value || TODOS_OS_SDRS;
+  return leadsSemAbordagem.leads.filter((lead) => {
+    const campanhaOk = campanhaSelecionada === "TODAS" || lead.campanha === campanhaSelecionada;
+    const sdrOk = sdr === TODOS_OS_SDRS || (sdr === SEM_SDR ? !lead.sdr : lead.sdr === sdr);
+    return !lead.abordado && campanhaOk && sdrOk;
+  });
+}
+
+function renderizarLeadsSemAbordagem() {
+  if (!leadsSemAbordagem) return;
+  const lista = filtrarLeadsSemAbordagem();
+  const sdr = $("sdrSemAbordagem").value || TODOS_OS_SDRS;
+  const recebidos = leadsSemAbordagem.leads.filter((lead) => {
+    const campanhaOk = campanhaSelecionada === "TODAS" || lead.campanha === campanhaSelecionada;
+    const sdrOk = sdr === TODOS_OS_SDRS || (sdr === SEM_SDR ? !lead.sdr : lead.sdr === sdr);
+    return campanhaOk && sdrOk;
+  });
+  const totalRecebidos = recebidos.length;
+  const totalSemAbordagem = lista.length;
+  const totalAbordados = recebidos.filter((lead) => lead.abordado).length;
+  $("corpoLeadsSemAbordagem").innerHTML = `
+    <div class="flex flex-wrap items-end gap-x-8 gap-y-3">
+      <div>
+        <p class="font-serif text-3xl font-semibold tabular text-ink">${numero(totalSemAbordagem)}</p>
+        <p class="rotulo mt-1">Leads sem abordagem</p>
+      </div>
+      <div>
+        <p class="font-serif text-xl font-semibold tabular text-inkdim">${numero(totalRecebidos)}</p>
+        <p class="rotulo mt-1">Leads recebidos no período</p>
+      </div>
+      <div>
+        <p class="font-serif text-xl font-semibold tabular text-inkdim">${numero(totalAbordados)}</p>
+        <p class="rotulo mt-1">Já abordados</p>
+      </div>
+      <button type="button" id="btnAbrirListaSemAbordagem" class="border border-line hover:border-gold text-inkdim hover:text-ink text-[11px] font-semibold px-3 py-1">Abrir ${numero(totalSemAbordagem)} leads</button>
+    </div>
+    <p class="mt-2 text-[10px] text-inkfaint">Considera mensagens de saída desde a criação de cada lead, inclusive mensagens automáticas. Atualizado em ${new Date(leadsSemAbordagem.geradoEm).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}.</p>
+  `;
+}
+
+async function carregarLeadsSemAbordagem(forcar = false) {
+  if (carregandoSemAbordagem) return;
+  const { inicio, fim } = periodoDoFiltro();
+  if (!inicio || !fim) return;
+  const chave = `${inicio}|${fim}|${dados?.geradoEm || ""}`;
+  if (leadsSemAbordagem && chave === chaveSemAbordagem && !forcar) {
+    renderizarLeadsSemAbordagem();
+    return;
+  }
+  carregandoSemAbordagem = true;
+  try {
+    leadsSemAbordagem = await chamarApi(`/leads-sem-abordagem?inicio=${inicio}&fim=${fim}`);
+    chaveSemAbordagem = chave;
+    const selecionado = $("sdrSemAbordagem").value || TODOS_OS_SDRS;
+    const sdrs = [...new Set(leadsSemAbordagem.leads.map((lead) => lead.sdr || ""))];
+    $("sdrSemAbordagem").innerHTML =
+      `<option value="${TODOS_OS_SDRS}">Todos</option>` +
+      sdrs.filter(Boolean).sort((a, b) => a.localeCompare(b, "pt-BR")).map((nome) => `<option value="${esc(nome)}">${esc(nome)}</option>`).join("") +
+      (sdrs.includes("") ? `<option value="${SEM_SDR}">(sem SDR)</option>` : "");
+    $("sdrSemAbordagem").value = [...$("sdrSemAbordagem").options].some((op) => op.value === selecionado) ? selecionado : TODOS_OS_SDRS;
+    renderizarLeadsSemAbordagem();
+  } catch (erro) {
+    leadsSemAbordagem = null;
+    $("corpoLeadsSemAbordagem").innerHTML = `<p class="text-[11px] text-negativo">${esc(erro.message)}</p>`;
+  } finally {
+    carregandoSemAbordagem = false;
+  }
+}
+
+function abrirListaSemAbordagem() {
+  if (!leadsSemAbordagem) return;
+  const lista = filtrarLeadsSemAbordagem().map((lead) => ({
+    leadId: lead.leadId,
+    nome: lead.nome,
+    telefone: lead.telefone,
+    etapaMaisAvancada: nomeEtapa(lead.etapa),
+    marcaPre: lead.marcaPre,
+  }));
+  abrirLeadsDoGrupo(
+    `Leads sem abordagem (${numero(lista.length)})`,
+    lista,
+    `Leads criados entre ${dataBrDoDia(leadsSemAbordagem.inicio)} e ${dataBrDoDia(leadsSemAbordagem.fim)} que não têm mensagem de saída registrada desde a criação. Mensagens da equipe e da automação são consideradas abordagens. Leads atualmente em Desqualificado foram excluídos.`,
+  );
+}
+
+$("sdrSemAbordagem").addEventListener("change", renderizarLeadsSemAbordagem);
+$("btnVerSemAbordagem").addEventListener("click", abrirListaSemAbordagem);
+$("corpoLeadsSemAbordagem").addEventListener("click", (evento) => {
+  if (evento.target.id === "btnAbrirListaSemAbordagem") abrirListaSemAbordagem();
+});

@@ -157,6 +157,23 @@
       </div>
       <p id="avisoForaDaBase" class="hidden mt-2 text-[11px] text-inkdim"></p>
 
+      <!-- Leads recebidos sem abordagem -->
+      <div id="blocoLeadsSemAbordagem" class="mt-4 border border-line bg-surface p-4">
+        <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+          <div>
+            <p class="rotulo">Leads recebidos sem abordagem</p>
+            <p class="text-[11px] text-inkdim leading-relaxed max-w-2xl mt-1">Leads criados dentro do período selecionado que ainda não receberam nenhuma mensagem de saída, seja da equipe ou da automação. Leads atualmente em Desqualificado ficam fora. O filtro de campanha e o SDR podem ser ajustados abaixo.</p>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap shrink-0">
+            <label class="text-[11px] text-inkdim flex items-center gap-1.5">SDR do lead
+              <select id="sdrSemAbordagem" class="bg-surface2 border border-line px-2 py-1 text-ink text-[11px]"></select>
+            </label>
+            <button type="button" id="btnVerSemAbordagem" class="border border-line hover:border-gold text-inkdim hover:text-ink text-[11px] font-semibold px-3 py-1">Ver leads</button>
+          </div>
+        </div>
+        <div id="corpoLeadsSemAbordagem" class="mt-3"><p class="text-[11px] text-inkdim">Carregando.</p></div>
+      </div>
+
       <!-- Abordagens: leads para quem alguém da equipe enviou mensagem -->
       <div id="blocoAbordagens" class="mt-4 border border-line bg-surface p-4">
         <div class="flex flex-col sm:flex-row justify-between gap-3">

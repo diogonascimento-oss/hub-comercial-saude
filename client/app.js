@@ -965,6 +965,7 @@ function renderizarEscopo() {
   renderizarPendencias();
   if (typeof carregarForaDosFunis === "function") carregarForaDosFunis();
   if (typeof carregarAbordagens === "function") carregarAbordagens();
+  if (typeof carregarLeadsSemAbordagem === "function") carregarLeadsSemAbordagem();
   if (typeof carregarSemResposta === "function") carregarSemResposta(true);
   renderizarLeads();
   renderizarAcontecimentos();
