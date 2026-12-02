@@ -9,3 +9,16 @@ export function filtrarLeadsSemAbordagem(leads, { deTs, ateTs }, idsAbordados = 
     !abordados.has(String(lead.id))
   );
 }
+
+// No retorno da consulta de eventos via "contacts", o Kommo informa o ID do
+// lead em entity_id (entity_type = "lead"), não o ID do contato.
+export function marcarLeadsAbordadosPorEventos(eventos, leads, idsAbordados = new Set()) {
+  const porId = new Map(leads.map((lead) => [String(lead.id), lead]));
+  for (const evento of eventos) {
+    const lead = porId.get(String(evento.entity_id));
+    if (lead && Number(evento.created_at) >= Number(lead.criadoEm)) {
+      idsAbordados.add(String(lead.id));
+    }
+  }
+  return idsAbordados;
+}
