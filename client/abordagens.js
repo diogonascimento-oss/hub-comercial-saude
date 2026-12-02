@@ -299,7 +299,7 @@ async function carregarLeadsSemAbordagem(forcar = false) {
   if (carregandoSemAbordagem) return;
   const { inicio, fim } = periodoDoFiltro();
   if (!inicio || !fim) return;
-  const chave = `${inicio}|${fim}`;
+  const chave = `${inicio}|${fim}|${dados?.geradoEm || ""}`;
   if (leadsSemAbordagem && chave === chaveSemAbordagem && !forcar) {
     renderizarLeadsSemAbordagem();
     return;
