@@ -2402,6 +2402,87 @@ function montarAbordagens(base, janelaSeg) {
   };
 }
 
+// Leads criados no período que ainda não receberam nenhuma mensagem de saída.
+// A consulta começa na criação de cada lead, então mensagens anteriores ao
+// nascimento do registro não o desqualificam. Mensagens humanas e automáticas
+// contam igualmente, inclusive quando foram enviadas pelo contato vinculado.
+const cacheLeadsSemAbordagem = new Map();
+app.get("/api/leads-sem-abordagem", async (req, res) => {
+  const periodo = lerPeriodo(req);
+  if (!periodo) return res.status(400).json({ error: "Informe inicio e fim (AAAA-MM-DD)." });
+  try {
+    const chave = `${periodo.deTs}-${periodo.ateTs}`;
+    const guardado = cacheLeadsSemAbordagem.get(chave);
+    if (guardado && guardado.ate > Date.now()) return res.json(guardado.resultado);
+
+    const { leads } = await obterLeads();
+    const candidatos = leads.filter((lead) =>
+      lead.criadoEm >= periodo.deTs &&
+      lead.criadoEm <= periodo.ateTs &&
+      lead.etapa !== "DESQUALIFICADO"
+    );
+    const abordados = new Set();
+    const agora = Math.floor(Date.now() / 1000);
+
+    // Lotes limitam o tamanho das consultas ao Kommo. Não há corte arbitrário
+    // de quantidade de leads: todos os registros da coorte são verificados.
+    for (let i = 0; i < candidatos.length; i += 40) {
+      const lote = candidatos.slice(i, i + 40);
+      const porId = new Map(lote.map((lead) => [String(lead.id), lead]));
+      const porContato = new Map();
+      for (const lead of lote) {
+        if (!lead.contatoId) continue;
+        const id = String(lead.contatoId);
+        if (!porContato.has(id)) porContato.set(id, []);
+        porContato.get(id).push(lead);
+      }
+      const desdeTs = Math.min(...lote.map((lead) => lead.criadoEm));
+      const [eventosDosLeads, eventosDosContatos] = await Promise.all([
+        kommo.listarEventosDeMensagem("leads", { ids: lote.map((lead) => lead.id), desdeTs, ateTs: agora, tipos: "outgoing_chat_message" }),
+        porContato.size
+          ? kommo.listarEventosDeMensagem("contacts", { ids: [...porContato.keys()], desdeTs, ateTs: agora, tipos: "outgoing_chat_message" })
+          : [],
+      ]);
+      for (const evento of eventosDosLeads) {
+        const lead = porId.get(String(evento.entity_id));
+        if (lead && Number(evento.created_at) >= lead.criadoEm) abordados.add(String(lead.id));
+      }
+      for (const evento of eventosDosContatos) {
+        for (const lead of porContato.get(String(evento.entity_id)) || []) {
+          if (Number(evento.created_at) >= lead.criadoEm) abordados.add(String(lead.id));
+        }
+      }
+    }
+
+    const semAbordagem = candidatos
+      .filter((lead) => !abordados.has(String(lead.id)))
+      .map((lead) => ({
+        leadId: String(lead.id),
+        nome: lead.nome,
+        telefone: lead.telefone,
+        campanha: lead.campanha,
+        etapa: lead.etapa,
+        sdr: lead.responsaveis?.sdr || "",
+        criadoEm: lead.criadoEm,
+        marcaPre: lead.marcaPre || "",
+      }));
+    const resultado = {
+      inicio: periodo.inicio,
+      fim: periodo.fim,
+      totalRecebidos: candidatos.length,
+      totalAbordados: abordados.size,
+      totalSemAbordagem: semAbordagem.length,
+      leads: semAbordagem,
+      geradoEm: new Date().toISOString(),
+    };
+    cacheLeadsSemAbordagem.set(chave, { resultado, ate: Date.now() + 60 * 1000 });
+    if (cacheLeadsSemAbordagem.size > 20) cacheLeadsSemAbordagem.delete(cacheLeadsSemAbordagem.keys().next().value);
+    res.json(resultado);
+  } catch (erro) {
+    responderErro(res, erro, "Falha ao verificar leads sem abordagem");
+  }
+});
+
 const cacheAbordagens = new Map();
 app.get("/api/abordagens", async (req, res) => {
   const periodo = lerPeriodo(req);
