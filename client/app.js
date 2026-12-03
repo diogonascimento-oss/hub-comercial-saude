@@ -434,12 +434,19 @@ function situacaoAtual(l) {
   return `hoje perdido: ${semInteresse ? "sem interesse" : "desqualificado"}${l.motivoPerda ? ` (${l.motivoPerda})` : ""}`;
 }
 
+function regraComEscopoDoPainel(regra) {
+  const inicio = $("dataInicio").value, fim = $("dataFim").value;
+  const periodo = inicio && fim ? `Período: ${inicio.split("-").reverse().join("/")} a ${fim.split("-").reverse().join("/")}.` : "";
+  const campanha = campanhaSelecionada === "TODAS" ? "Todas as campanhas do núcleo." : `Campanha selecionada: ${campanhaSelecionada}.`;
+  return [periodo, campanha, regra].filter(Boolean).join(" ");
+}
+
 function abrirLeadsDoIndicador(indicador) {
   const [titulo, regra] = REGRAS_DOS_INDICADORES[indicador];
   const leads = daCampanha(dados.listas.leadsPorIndicador)
     .filter((l) => l.indicadores.includes(indicador))
     .map((l) => ({ leadId: l.id, nome: l.nome, telefone: l.telefone, etapaMaisAvancada: `${l.campanha} · ${situacaoAtual(l)}` }));
-  abrirLeadsDoGrupo(titulo, leads, regra);
+  abrirLeadsDoGrupo(titulo, leads, regraComEscopoDoPainel(regra));
 }
 
 // Trecho clicável dentro do texto de um cartão.
@@ -632,7 +639,7 @@ function renderizarEvolucao() {
     abrirLeadsDoGrupo(
       `${serie.nome}: entraram em ${etapa.nome}`,
       leads,
-      `Inclui leads que passaram pela etapa "${etapa.nome}" dentro do período selecionado, conforme o histórico de movimentações do funil. A série representa ${serie.nome}. O filtro de campanha selecionado no painel também é aplicado.`,
+      regraComEscopoDoPainel(`Inclui leads que passaram pela etapa "${etapa.nome}" dentro do período selecionado, conforme o histórico de movimentações do funil. A série representa ${serie.nome}.`),
     );
   };
   const fecharEscolha = () => {
