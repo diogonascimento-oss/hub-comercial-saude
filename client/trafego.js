@@ -135,7 +135,7 @@ function renderizarListaAberta() {
   $("btnHtmlLeads").classList.toggle("hidden", !leads.length);
   $("tituloLeads").textContent = `${titulo} (${numero(leads.length)})`;
   $("regraDosLeads").textContent = regra || "Este detalhamento ainda não possui uma descrição formal do critério no código. A lista reflete os leads retornados pelo indicador selecionado.";
-  $("regraDosLeads").classList.remove("hidden");
+  $("regraDosLeads").classList.add("hidden");
   // Com colunas a mais, a janela se alarga e a lista vira tabela.
   const caixa = $("modalLeads").firstElementChild;
   caixa.classList.toggle("max-w-lg", padrao);
