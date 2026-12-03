@@ -1387,7 +1387,7 @@ async function abrirLeadsDaEtapa(chave) {
       return linha;
     });
     const arquivo = `leads_em_${etapa.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]+/g, "_").toLowerCase()}_${new Date().toISOString().slice(0, 10)}.csv`;
-    abrirLeadsDoGrupo(`Leads em ${etapa} agora`, leads, "Leads que estão nesta etapa neste momento, independente do período do filtro. Os que estão há mais tempo sem atualização aparecem primeiro. O CSV traz também origem, datas e etiquetas.", { nome: arquivo, cabecalho, linhas });
+    abrirLeadsDoGrupo(`Leads em ${etapa} agora`, leads, `Leads que estão nesta etapa neste momento, independente do período do filtro. Os que estão há mais tempo sem atualização aparecem primeiro. O CSV traz também origem, datas e etiquetas. ${campanhaSelecionada === "TODAS" ? "Todas as campanhas do núcleo." : `Campanha selecionada: ${campanhaSelecionada}.`}`, { nome: arquivo, cabecalho, linhas });
   } catch (erro) {
     mostrarErro(erro.message);
   }
@@ -1411,7 +1411,7 @@ async function abrirLeadsDoResponsavel(papel, pessoa, soNaEtapa = null) {
       leads,
       soNaEtapa
         ? `Leads com "${pessoa}" no campo "${rotulo} responsável" que estão agora na coluna ${nomeEtapa(soNaEtapa)}, esperando o horário da reunião. Independe do período do filtro. Os que estão há mais tempo sem atualização aparecem primeiro.`
-        : `Leads com "${pessoa}" no campo "${rotulo} responsável" do Kommo, em qualquer etapa e independente do período do filtro, na ordem do funil. A atribuição é feita no Kommo; o painel só consulta. Toque em um lead para abrir a ficha e o atalho para ele no Kommo.`,
+        : `Leads com "${pessoa}" no campo "${rotulo} responsável" do Kommo, em qualquer etapa e independente do período do filtro, na ordem do funil. A atribuição é feita no Kommo; o painel só consulta. ${campanhaSelecionada === "TODAS" ? "Todas as campanhas do núcleo." : `Campanha selecionada: ${campanhaSelecionada}.`} Toque em um lead para abrir a ficha e o atalho para ele no Kommo.`,
       { nome: soNaEtapa ? arquivo.replace(/^leads_/, `leads_${soNaEtapa.toLowerCase()}_`) : arquivo, cabecalho, linhas },
     );
   } catch (erro) {
@@ -1432,7 +1432,7 @@ function abrirIndicadorDaPessoa(papel, nome, indicador) {
       .filter((l) => doSdr.has(String(l.id)))
       .map((l) => ({ leadId: l.id, nome: l.nome, telefone: l.telefone, etapaMaisAvancada: `${l.campanha} · marcada em ${dataLocal(l.agendadoEm)}${l.dataDaReuniao ? ` · reunião em ${dataLocal(l.dataDaReuniao)}` : ""}` }));
     const rotuloDoPapel = (dados.papeis || []).find((p) => p.chave === papel)?.rotulo || papel.toUpperCase();
-    return abrirLeadsDoGrupo(`Reuniões em aberto · ${rotuloDoPapel} ${nome}`, leads, `Reuniões marcadas no período que continuam na coluna Agendado, sem desfecho, dos leads com "${nome}" no campo "${rotuloDoPapel} responsável". Se a reunião já aconteceu, falta mover o lead no Kommo.`);
+    return abrirLeadsDoGrupo(`Reuniões em aberto · ${rotuloDoPapel} ${nome}`, leads, regraComEscopoDoPainel(`Reuniões marcadas no período que continuam na coluna Agendado, sem desfecho, dos leads com "${nome}" no campo "${rotuloDoPapel} responsável". Se a reunião já aconteceu, falta mover o lead no Kommo.`));
   }
   const [titulo, regra] =
     indicador === "emAgendamento"
@@ -1443,7 +1443,7 @@ function abrirIndicadorDaPessoa(papel, nome, indicador) {
     ? daCampanha(dados.listas.leadsPorEtapa).filter((l) => ids.has(String(l.id)) && l.etapas.includes("EM_AGENDAMENTO"))
     : daCampanha(dados.listas.leadsPorIndicador).filter((l) => ids.has(String(l.id)) && l.indicadores.includes(indicador)))
     .map((l) => ({ leadId: l.id, nome: l.nome, telefone: l.telefone, etapaMaisAvancada: `${l.campanha} · ${situacaoAtual(l)}` }));
-  abrirLeadsDoGrupo(`${titulo} · ${rotulo} ${nome}`, leads, `${regra} Aqui, só os leads com "${nome}" no campo "${rotulo} responsável".`);
+  abrirLeadsDoGrupo(`${titulo} · ${rotulo} ${nome}`, leads, regraComEscopoDoPainel(`${regra} Aqui, só os leads com "${nome}" no campo "${rotulo} responsável".`));
 }
 
 $("porPessoa").addEventListener("click", (e) => {
