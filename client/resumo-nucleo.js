@@ -369,9 +369,11 @@ $("resumoNucleo").addEventListener("click", (e) => {
   );
 });
 
+const dataBrResumo = (iso) => String(iso || "").split("-").reverse().join("/");
+
 function escopoDoResumoNucleo(bloco, nome) {
   const r = resumoDoNucleo;
-  const periodo = `Período: ${dataBr(r.inicio)} a ${dataBr(r.fim)}.`;
+  const periodo = `Período: ${dataBrResumo(r.inicio)} a ${dataBrResumo(r.fim)}.`;
   const coorte = r.apenasNovos
     ? "Entram somente leads criados no período, acompanhados até hoje. As movimentações posteriores ao fim do período também podem contar."
     : "Entram leads criados ou movimentados no período. As etapas são contadas pelas movimentações registradas nesse intervalo.";
