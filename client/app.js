@@ -992,6 +992,7 @@ let carregando = false;
 
 async function atualizar() {
   if (carregando) return;
+  if (typeof aplicarFiltrosDoDrilldown === "function") aplicarFiltrosDoDrilldown();
   const inicio = $("dataInicio").value;
   const fim = $("dataFim").value;
   if (!inicio || !fim || fim < inicio) {
