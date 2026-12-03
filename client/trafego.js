@@ -302,7 +302,6 @@ async function restaurarDrilldownDaUrl() {
     if (!leads.length) throw new Error("Nenhum lead deste detalhamento está mais disponível na base.");
     const aba = ["funil", "trafego", "base"].includes(params.get("aba")) ? params.get("aba") : "funil";
     if (typeof mostrarAba === "function") mostrarAba(aba);
-    if (aba === "trafego") await atualizarTrafego(true);
     abrirLeadsDoGrupo(params.get("titulo") || "Detalhamento compartilhado", leads, params.get("regra") || "");
   } catch (erro) {
     mostrarErro("Não foi possível abrir o detalhamento compartilhado. " + erro.message);
