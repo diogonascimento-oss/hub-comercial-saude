@@ -213,7 +213,10 @@ function abrirLeadsDoGrupo(titulo, leads, regra = "") {
   const arquivo = titulo.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "").toLowerCase().slice(0, 60) || "leads";
   listaAberta = { titulo, leads, regra, arquivo };
   const botaoLink = $("btnLinkLeads");
-  if (botaoLink) botaoLink.onclick = copiarLinkDoDrilldown;
+  if (botaoLink) {
+    botaoLink.textContent = "Copiar link";
+    botaoLink.onclick = copiarLinkDoDrilldown;
+  }
   const botaoCriterio = $("btnCriterioLeads");
   if (botaoCriterio) {
     botaoCriterio.textContent = "Ver critério";
@@ -282,11 +285,9 @@ async function restaurarDrilldownDaUrl() {
   if (params.has("apenasNovos")) $("apenasNovos").checked = params.get("apenasNovos") === "true";
   if (params.has("campanha") && dados?.campanhas) {
     const campanha = params.get("campanha");
-    if (campanha === "TODAS" || dados.campanhas.some((c) => c.codigo === campanha)) {
-      campanhaSelecionada = campanha;
-      renderizarSeletorDeCampanha();
-      renderizarEscopo();
-    }
+    campanhaSelecionada = campanha === "TODAS" || dados.campanhas.some((c) => c.codigo === campanha) ? campanha : "TODAS";
+    renderizarSeletorDeCampanha();
+    renderizarEscopo();
   }
   const ids = (params.get("ids") || "").split(",").filter((id) => /^\d+$/.test(id)).slice(0, 1000);
   if (!ids.length) return;
