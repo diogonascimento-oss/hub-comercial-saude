@@ -351,7 +351,11 @@ $("resumoNucleo").addEventListener("click", (e) => {
   const colunas = botao.dataset.coluna === "total" ? bloco.campanhas : [bloco.campanhas[Number(botao.dataset.coluna)]];
   const nome = botao.dataset.coluna === "total" ? "total" : nomeDaColuna(colunas[0]);
   if (linha.tipo === "principal") {
-    abrirLeadsDoGrupo(`${bloco.titulo} · ${nome}: ${linha.rotulo.toLowerCase()}`, colunas.flatMap((c) => c.listas[linha.campo] || []));
+    abrirLeadsDoGrupo(
+      `${bloco.titulo} · ${nome}: ${linha.rotulo.toLowerCase()}`,
+      colunas.flatMap((c) => c.listas[linha.campo] || []),
+      criterioDaLinhaPrincipal(bloco, nome, linha),
+    );
     return;
   }
   // Nas saídas, a lista mostra a etapa de hoje e o motivo de perda.
@@ -364,6 +368,23 @@ $("resumoNucleo").addEventListener("click", (e) => {
     { nome: "saidas.csv", cabecalho: ["ID", "Nome", "Telefone", "Etapa hoje", "Motivo de perda"], linhas: leads.map((l) => [l.leadId || "", l.nome, l.telefone || "", l.etapaAtual || "", l.motivoPerda || ""]) },
   );
 });
+
+function criterioDaLinhaPrincipal(bloco, nome, linha) {
+  const r = resumoDoNucleo;
+  const periodo = `Período: ${dataBr(r.inicio)} a ${dataBr(r.fim)}.`;
+  const coorte = r.apenasNovos
+    ? "Entram somente leads criados no período, acompanhados até hoje. As movimentações posteriores ao fim do período também podem contar."
+    : "Entram leads criados ou movimentados no período. As etapas são contadas pelas movimentações registradas nesse intervalo.";
+  const agrupamento = nome === "total" ? "Todas as colunas do quadro." : `Coluna: ${ROTULO_DO_NIVEL[r.nivel] || r.nivel}, ${nome}.`;
+  const criterios = {
+    leads: "Inclui todos os leads da campanha ou conjunto de campanhas deste quadro que pertencem ao escopo.",
+    qualificados: "Inclui quem entrou em Lead Qualificado. Também conta quem avançou diretamente de uma etapa anterior à qualificação para Em Agendamento ou Agendado.",
+    reunioesMarcadas: "Inclui quem passou pela etapa Agendado no histórico considerado.",
+    reunioesRealizadas: "Inclui quem teve a reunião registrada como Realizada, pelo campo Situação da reunião ou pela movimentação para uma etapa posterior à reunião, conforme a regra do servidor.",
+    contratosFechados: "Inclui quem passou pela etapa final Fechado no histórico considerado.",
+  };
+  return [periodo, coorte, `Campanha do núcleo: ${bloco.titulo}.`, agrupamento, criterios[linha.campo] || ""].filter(Boolean).join(" ");
+}
 
 // Valor digitado: grava ao sair do campo ou com Enter.
 $("resumoNucleo").addEventListener("change", async (e) => {
