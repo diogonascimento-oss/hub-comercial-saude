@@ -1009,6 +1009,7 @@ async function atualizar() {
     dados = await chamarApi(`/metrics?inicio=${inicio}&fim=${fim}`);
     mostrarErro("");
     renderizarTudo();
+    if (typeof restaurarDrilldownDaUrl === "function") await restaurarDrilldownDaUrl();
     atualizarTrafego();
     carregarAcontecimentos();
   } catch (erro) {
