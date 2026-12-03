@@ -134,8 +134,8 @@ function renderizarListaAberta() {
   $("btnCsvLeads").classList.toggle("hidden", !leads.length);
   $("btnHtmlLeads").classList.toggle("hidden", !leads.length);
   $("tituloLeads").textContent = `${titulo} (${numero(leads.length)})`;
-  $("regraDosLeads").textContent = regra;
-  $("regraDosLeads").classList.toggle("hidden", !regra);
+  $("regraDosLeads").textContent = regra || "Este detalhamento ainda não possui uma descrição formal do critério no código. A lista reflete os leads retornados pelo indicador selecionado.";
+  $("regraDosLeads").classList.remove("hidden");
   // Com colunas a mais, a janela se alarga e a lista vira tabela.
   const caixa = $("modalLeads").firstElementChild;
   caixa.classList.toggle("max-w-lg", padrao);
@@ -187,11 +187,59 @@ function renderizarEscolhaDeColunasDaLista() {
 function abrirLeadsDoGrupo(titulo, leads, regra = "") {
   const arquivo = titulo.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "").toLowerCase().slice(0, 60) || "leads";
   listaAberta = { titulo, leads, regra, arquivo };
+  const botaoLink = $("btnLinkLeads");
+  if (botaoLink) botaoLink.onclick = copiarLinkDoDrilldown;
+  const botaoCriterio = $("btnCriterioLeads");
+  if (botaoCriterio) botaoCriterio.onclick = () => $("regraDosLeads").classList.toggle("hidden");
   $("colunasDaLista").classList.add("hidden");
   renderizarListaAberta();
   abrirDialogo("modalLeads");
   // Colunas da Base escolhidas antes: busca os dados e redesenha.
   if (usaColunasDaBase()) garantirBaseDaLista().then(() => listaAberta?.titulo === titulo && renderizarListaAberta()).catch(() => {});
+}
+
+// O link guarda IDs, título e critério, nunca nomes ou telefones.
+function copiarLinkDoDrilldown() {
+  if (!listaAberta) return;
+  const ids = [...new Set(listaAberta.leads.map((l) => l.leadId ?? l.id).filter((id) => /^\d+$/.test(String(id))).map(String))];
+  if (!ids.length) return;
+  const url = new URL(window.location.href);
+  url.searchParams.set("drilldown", "1");
+  url.searchParams.set("ids", ids.join(","));
+  url.searchParams.set("titulo", listaAberta.titulo);
+  url.searchParams.set("regra", listaAberta.regra || "");
+  if (url.href.length > 7000) {
+    $("btnLinkLeads").textContent = "Lista muito grande";
+    return;
+  }
+  navigator.clipboard.writeText(url.href).then(
+    () => { $("btnLinkLeads").textContent = "Link copiado"; },
+    () => { $("btnLinkLeads").textContent = "Falha ao copiar"; },
+  );
+}
+
+let restaurandoDrilldown = false;
+async function restaurarDrilldownDaUrl() {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("drilldown") !== "1" || restaurandoDrilldown) return;
+  const ids = (params.get("ids") || "").split(",").filter((id) => /^\d+$/.test(id)).slice(0, 1000);
+  if (!ids.length) return;
+  restaurandoDrilldown = true;
+  try {
+    const resposta = await chamarApi("/base-de-leads");
+    const porId = new Map(resposta.leads.map((l) => [String(l.id), l]));
+    const leads = ids.map((id) => porId.get(id)).filter(Boolean).map((l) => ({
+      leadId: l.id, nome: l.nome, telefone: l.telefone,
+      etapaMaisAvancada: [l.campanha, l.etapa].filter(Boolean).join(" · "),
+      marcaPre: l.marcaPre,
+    }));
+    if (!leads.length) throw new Error("Nenhum lead deste detalhamento está mais disponível na base.");
+    abrirLeadsDoGrupo(params.get("titulo") || "Detalhamento compartilhado", leads, params.get("regra") || "");
+  } catch (erro) {
+    mostrarErro("Não foi possível abrir o detalhamento compartilhado. " + erro.message);
+  } finally {
+    restaurandoDrilldown = false;
+  }
 }
 
 $("btnColunasLeads").addEventListener("click", async () => {
