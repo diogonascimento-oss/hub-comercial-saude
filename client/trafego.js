@@ -44,6 +44,31 @@ function fecharModaisDeTrafego() {
 
 // --- Detalhamento: leads de um grupo -------------------------------------------
 
+// Critérios de inclusão dos detalhamentos da aba de tráfego.
+// Espelha as regras de consolidação e agrupamento aplicadas no servidor.
+function criterioDoTrafego(tipo, agrupamento = "") {
+  const { inicio, fim } = periodoDoFiltro();
+  const periodo = inicio && fim ? `Período: ${dataBR(inicio)} a ${dataBR(fim)}.` : "Período conforme os filtros do painel.";
+  const coorte = $("apenasNovos").checked
+    ? "Entram somente leads criados dentro do período. As movimentações desses leads são acompanhadas até hoje, inclusive as posteriores ao fim do período."
+    : "Entram leads criados no período ou que tiveram movimentação de etapa no período. Os marcos do funil são calculados a partir das movimentações consideradas nessa consulta.";
+  const campanha = campanhaSelecionada && campanhaSelecionada !== "TODAS"
+    ? `Campanha do núcleo selecionada: ${campanhaSelecionada}.`
+    : "Escopo: todas as campanhas do núcleo.";
+  const grupo = agrupamento ? `Agrupamento: ${agrupamento}. O agrupamento apenas separa os leads por essa dimensão, não altera os critérios de inclusão.` : "";
+  const criterios = {
+    todos: "Inclui todos os leads pertencentes ao grupo exibido.",
+    qualificados: "Inclui leads que entraram em Lead Qualificado. Também conta quem avançou diretamente de uma etapa anterior à qualificação para Em Agendamento ou Agendado.",
+    reuniao: "Inclui leads que passaram pela etapa Agendado no histórico considerado.",
+    realizada: "Inclui leads cuja reunião foi registrada como Realizada. Quando o campo Situação da reunião não está preenchido, o servidor usa a movimentação para uma etapa posterior à reunião como alternativa.",
+    fechado: "Inclui leads que passaram pela etapa final Fechado no histórico considerado.",
+    etapa: "Inclui leads que alcançaram o marco de etapa indicado no gráfico de engajamento, conforme a definição desse marco no cálculo do servidor.",
+  };
+  return [periodo, coorte, campanha, grupo, criterios[tipo] || criterios.todos].filter(Boolean).join(" ");
+}
+
+
+
 // regra: texto opcional, exibido acima da lista, explicando como os leads foram contados.
 // O quarto parâmetro (CSV próprio) é aceito por compatibilidade; o download
 // usa as colunas escolhidas na lista.
@@ -208,6 +233,12 @@ function copiarLinkDoDrilldown() {
   url.searchParams.set("ids", ids.join(","));
   url.searchParams.set("titulo", listaAberta.titulo);
   url.searchParams.set("regra", listaAberta.regra || "");
+  const { inicio, fim } = periodoDoFiltro();
+  if (inicio) url.searchParams.set("inicio", inicio);
+  if (fim) url.searchParams.set("fim", fim);
+  url.searchParams.set("campanha", campanhaSelecionada || "TODAS");
+  url.searchParams.set("apenasNovos", String($("apenasNovos").checked));
+  url.searchParams.set("aba", abaAtiva || "funil");
   if (url.href.length > 7000) {
     $("btnLinkLeads").textContent = "Lista muito grande";
     return;
@@ -222,6 +253,20 @@ let restaurandoDrilldown = false;
 async function restaurarDrilldownDaUrl() {
   const params = new URLSearchParams(window.location.search);
   if (params.get("drilldown") !== "1" || restaurandoDrilldown) return;
+  const inicio = params.get("inicio"), fim = params.get("fim");
+  if (/^\d{4}-\d{2}-\d{2}$/.test(inicio || "") && /^\d{4}-\d{2}-\d{2}$/.test(fim || "") && fim >= inicio) {
+    $("dataInicio").value = inicio;
+    $("dataFim").value = fim;
+  }
+  if (params.has("apenasNovos")) $("apenasNovos").checked = params.get("apenasNovos") === "true";
+  if (params.has("campanha") && dados?.campanhas) {
+    const campanha = params.get("campanha");
+    if (campanha === "TODAS" || dados.campanhas.some((c) => c.codigo === campanha)) {
+      campanhaSelecionada = campanha;
+      renderizarSeletorDeCampanha();
+      renderizarEscopo();
+    }
+  }
   const ids = (params.get("ids") || "").split(",").filter((id) => /^\d+$/.test(id)).slice(0, 1000);
   if (!ids.length) return;
   restaurandoDrilldown = true;
@@ -234,6 +279,9 @@ async function restaurarDrilldownDaUrl() {
       marcaPre: l.marcaPre,
     }));
     if (!leads.length) throw new Error("Nenhum lead deste detalhamento está mais disponível na base.");
+    const aba = ["funil", "trafego", "base"].includes(params.get("aba")) ? params.get("aba") : "funil";
+    if (typeof mostrarAba === "function") mostrarAba(aba);
+    if (aba === "trafego") await atualizarTrafego(true);
     abrirLeadsDoGrupo(params.get("titulo") || "Detalhamento compartilhado", leads, params.get("regra") || "");
   } catch (erro) {
     mostrarErro("Não foi possível abrir o detalhamento compartilhado. " + erro.message);
@@ -331,13 +379,13 @@ function renderizarListaDeGrupos(container, lista, limite = 8) {
   container.querySelectorAll("button[data-grupo]").forEach((botao) => {
     const g = grupos[Number(botao.dataset.grupo)];
     const c = CONTAGENS[Number(botao.dataset.contagem)];
-    botao.addEventListener("click", () => abrirLeadsDoGrupo(`${g.grupo}: ${c.titulo}`, g[c.lista] || []));
+    botao.addEventListener("click", () => abrirLeadsDoGrupo(`${g.grupo}: ${c.titulo}`, g[c.lista] || [], criterioDoTrafego(c.lista === "leads" ? "todos" : c.lista === "leadsQualificados" ? "qualificados" : c.lista === "leadsReuniao" ? "reuniao" : "fechado", g.grupo)));
   });
 }
 
 // Barras horizontais: uma por grupo, com o nome acima e a quantidade de leads
 // do período à direita. A barra mais longa é o grupo com mais leads.
-function renderizarBarrasDeGrupos(container, lista, limite = 12) {
+function renderizarBarrasDeGrupos(container, lista, limite = 12, tipo = "todos", dimensao = "grupo") {
   if (!lista?.length) {
     container.innerHTML = '<p class="text-xs text-inkdim">Sem dados no período.</p>';
     return;
@@ -361,7 +409,7 @@ function renderizarBarrasDeGrupos(container, lista, limite = 12) {
       .join("")}</div>`;
   container.querySelectorAll("button[data-indice]").forEach((botao) => {
     const g = grupos[Number(botao.dataset.indice)];
-    botao.addEventListener("click", () => abrirLeadsDoGrupo(g.grupo, g.leads));
+    botao.addEventListener("click", () => abrirLeadsDoGrupo(g.grupo, g.leads, criterioDoTrafego(tipo, dimensao)));
   });
 }
 
@@ -373,7 +421,7 @@ function renderizarGrupo(idDoContainer, lista, idDoModo, limite) {
 
 // Engajamento por etapa: uma linha por grupo, com o percentual (ou a
 // quantidade) de leads que alcançou cada etapa-marco.
-function renderizarEngajamento(idDoContainer, lista, limite, modo) {
+function renderizarEngajamento(idDoContainer, lista, limite, modo, dimensao = "grupo") {
   const container = $(idDoContainer);
   if (!lista?.length) {
     container.innerHTML = '<p class="text-xs text-inkdim">Sem dados suficientes no período.</p>';
@@ -431,7 +479,7 @@ function renderizarEngajamento(idDoContainer, lista, limite, modo) {
     circulo.addEventListener("click", () => {
       const g = grupos[Number(circulo.dataset.serie)];
       const ponto = g.pontos[Number(circulo.dataset.ponto)];
-      abrirLeadsDoGrupo(`${g.grupo}: ${ponto.etapa}`, ponto.leads);
+      abrirLeadsDoGrupo(`${g.grupo}: ${ponto.etapa}`, ponto.leads, criterioDoTrafego("etapa", g.grupo));
     });
   });
 }
@@ -483,7 +531,7 @@ function renderizarGraficoDeCusto(container, grupos) {
   container.querySelectorAll("g[data-grupo]").forEach((el) => {
     const g = grupos[Number(el.dataset.grupo)];
     const s = SERIES[Number(el.dataset.serie)];
-    el.addEventListener("click", () => abrirLeadsDoGrupo(`${g.grupo}: ${s.leads === "leads" ? "todos os leads" : "qualificados"}`, g[s.leads] || []));
+    el.addEventListener("click", () => abrirLeadsDoGrupo(`${g.grupo}: ${s.leads === "leads" ? "todos os leads" : "qualificados"}`, g[s.leads] || [], criterioDoTrafego(s.leads === "leads" ? "todos" : "qualificados", g.grupo)));
   });
 }
 
@@ -571,7 +619,7 @@ function renderizarTabelaPorCampanha(a) {
   tabela.querySelectorAll("button[data-campanha]").forEach((botao) => {
     const g = grupos[Number(botao.dataset.campanha)];
     const c = COLUNAS_POR_CAMPANHA[Number(botao.dataset.coluna)];
-    botao.addEventListener("click", () => abrirLeadsDoGrupo(`${g.grupo}: ${c.titulo}`, g[c.lista] || []));
+    botao.addEventListener("click", () => abrirLeadsDoGrupo(`${g.grupo}: ${c.titulo}`, g[c.lista] || [], criterioDoTrafego(c.lista === "leads" ? "todos" : c.lista === "leadsQualificados" ? "qualificados" : c.lista === "leadsReuniao" ? "reuniao" : c.lista === "leadsRealizadas" ? "realizada" : "fechado", g.grupo)));
   });
   $("rodapePorCampanha").textContent = !inv.configurado
     ? "Investido: aparece quando a integração com o Meta estiver configurada (token de acesso no servidor)."
@@ -609,12 +657,12 @@ function renderizarTrafego() {
   renderizarGrupo("tabelaConjuntoPorRegiao", a.conjuntoPorRegiao, "modoConjuntoPorRegiao", 12);
 
   renderizarBarrasDeGrupos($("graficoConjunto"), a.porConjunto);
-  if ($("modoEstado").value === "mapa") renderizarMapaDoBrasil($("graficoEstado"), a.porEstado, (g) => abrirLeadsDoGrupo(g.grupo, g.leads));
-  else renderizarBarrasDeGrupos($("graficoEstado"), a.porEstado);
+  if ($("modoEstado").value === "mapa") renderizarMapaDoBrasil($("graficoEstado"), a.porEstado, (g) => abrirLeadsDoGrupo(g.grupo, g.leads, criterioDoTrafego("todos", "estado")));
+  else renderizarBarrasDeGrupos($("graficoEstado"), a.porEstado, 12, "todos", "estado");
 
   const limite = (id) => Math.min(Math.max(Number($(id).value) || 5, 1), 12);
-  renderizarEngajamento("graficoEngajamentoConjunto", a.engajamentoPorConjunto, limite("qtdEngajamentoConjunto"), $("modoEngajamentoConjunto").value);
-  renderizarEngajamento("graficoEngajamentoEstado", a.engajamentoPorEstado, limite("qtdEngajamentoEstado"), $("modoEngajamentoEstado").value);
+  renderizarEngajamento("graficoEngajamentoConjunto", a.engajamentoPorConjunto, limite("qtdEngajamentoConjunto"), $("modoEngajamentoConjunto").value, "conjunto de anúncios");
+  renderizarEngajamento("graficoEngajamentoEstado", a.engajamentoPorEstado, limite("qtdEngajamentoEstado"), $("modoEngajamentoEstado").value, "estado");
 }
 
 // Busca a análise quando a aba está visível e o filtro mudou desde a última carga.
@@ -949,8 +997,8 @@ for (const id of ["modoPorConjunto", "modoPorAnuncio", "modoPorRegiao", "modoCon
   $(id).addEventListener("change", renderizarTrafego);
 }
 
-$("cartaoLeadsTrafego").addEventListener("click", () => analiseDeTrafego && abrirLeadsDoGrupo("Leads no período", analiseDeTrafego.todosOsLeads));
-$("cartaoQualificadosTrafego").addEventListener("click", () => analiseDeTrafego && abrirLeadsDoGrupo("Qualificados no período", analiseDeTrafego.leadsQualificadosTotal));
+$("cartaoLeadsTrafego").addEventListener("click", () => analiseDeTrafego && abrirLeadsDoGrupo("Leads no período", analiseDeTrafego.todosOsLeads, criterioDoTrafego("todos")));
+$("cartaoQualificadosTrafego").addEventListener("click", () => analiseDeTrafego && abrirLeadsDoGrupo("Qualificados no período", analiseDeTrafego.leadsQualificadosTotal, criterioDoTrafego("qualificados")));
 
 $("btnSalvarSemana").addEventListener("click", salvarSemanaDoFiltro);
 $("btnSomarSemanas").addEventListener("click", somarSemanas);
