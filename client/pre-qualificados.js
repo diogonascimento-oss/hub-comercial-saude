@@ -161,7 +161,13 @@ function renderizarPreQualificados() {
       const gi = Number(botao.dataset.grupo);
       const g = gi < 0 ? b.total : b.grupos[gi];
       const c = COLUNAS_PRE_QUALIFICACAO[Number(botao.dataset.coluna)];
-      abrirLeadsDoGrupo(`${b.titulo} · ${g.grupo}: ${c.titulo.toLowerCase()}`, g.leads.filter(c.filtro), c.regra(b));
+      const periodo = descricaoDoPeriodoPre();
+      const agrupamento = `${ROTULO_DO_RESUMO[r.agruparPor] || "Grupo"}: ${g.grupo}.`;
+      abrirLeadsDoGrupo(
+        `${b.titulo} · ${g.grupo}: ${c.titulo.toLowerCase()}`,
+        g.leads.filter(c.filtro),
+        `${periodo}. Campanha: ${b.titulo}. ${agrupamento} ${c.regra(b)}`,
+      );
     });
   });
 }
