@@ -328,7 +328,7 @@ $("resumoNucleo").addEventListener("click", (e) => {
     const nome = anexo.dataset.coluna === "total" ? "total" : nomeDaColuna(colunas[0]);
     const rotulo = ANEXO_DO_RESUMO.find(([s]) => s === anexo.dataset.anexo)[1];
     const leads = colunas.flatMap((c) => leadsDoAnexo(c, anexo.dataset.anexo)).map((l) => ({ ...l, etapaMaisAvancada: [l.etapaAtual, l.motivoPerda].filter(Boolean).join(" · ") }));
-    abrirLeadsDoGrupo(`${bloco.titulo} · ${nome}: ${rotulo.toLowerCase()}`, leads, "Todos os leads da coluna que estão hoje nesta situação, em qualquer ponto do funil em que tenham parado.", {
+    abrirLeadsDoGrupo(`${bloco.titulo} · ${nome}: ${rotulo.toLowerCase()}`, leads, `${escopoDoResumoNucleo(bloco, nome)} Todos os leads da coluna que estão hoje nesta situação, em qualquer ponto do funil em que tenham parado.`, {
       nome: "situacao-hoje.csv",
       cabecalho: ["ID", "Nome", "Telefone", "Etapa hoje", "Motivo de perda"],
       linhas: leads.map((l) => [l.leadId || "", l.nome, l.telefone || "", l.etapaAtual || "", l.motivoPerda || ""]),
@@ -364,18 +364,22 @@ $("resumoNucleo").addEventListener("click", (e) => {
   abrirLeadsDoGrupo(
     `${bloco.titulo} · ${nome}: ${titulo.toLowerCase()}`,
     leads,
-    linha.explicacao || `Leads que chegaram a "${LINHAS_DO_RESUMO[linha.passo].rotulo}" e não a "${LINHAS_DO_RESUMO[linha.passo + 1].rotulo}", com a etapa em que estão hoje.`,
+    `${escopoDoResumoNucleo(bloco, nome)} ${linha.explicacao || `Leads que chegaram a "${LINHAS_DO_RESUMO[linha.passo].rotulo}" e não a "${LINHAS_DO_RESUMO[linha.passo + 1].rotulo}", com a etapa em que estão hoje.`}`,
     { nome: "saidas.csv", cabecalho: ["ID", "Nome", "Telefone", "Etapa hoje", "Motivo de perda"], linhas: leads.map((l) => [l.leadId || "", l.nome, l.telefone || "", l.etapaAtual || "", l.motivoPerda || ""]) },
   );
 });
 
-function criterioDaLinhaPrincipal(bloco, nome, linha) {
+function escopoDoResumoNucleo(bloco, nome) {
   const r = resumoDoNucleo;
   const periodo = `Período: ${dataBr(r.inicio)} a ${dataBr(r.fim)}.`;
   const coorte = r.apenasNovos
     ? "Entram somente leads criados no período, acompanhados até hoje. As movimentações posteriores ao fim do período também podem contar."
     : "Entram leads criados ou movimentados no período. As etapas são contadas pelas movimentações registradas nesse intervalo.";
   const agrupamento = nome === "total" ? "Todas as colunas do quadro." : `Coluna: ${ROTULO_DO_NIVEL[r.nivel] || r.nivel}, ${nome}.`;
+  return [periodo, coorte, `Campanha do núcleo: ${bloco.titulo}.`, agrupamento].join(" ");
+}
+
+function criterioDaLinhaPrincipal(bloco, nome, linha) {
   const criterios = {
     leads: "Inclui todos os leads da campanha ou conjunto de campanhas deste quadro que pertencem ao escopo.",
     qualificados: "Inclui quem entrou em Lead Qualificado. Também conta quem avançou diretamente de uma etapa anterior à qualificação para Em Agendamento ou Agendado.",
@@ -383,7 +387,7 @@ function criterioDaLinhaPrincipal(bloco, nome, linha) {
     reunioesRealizadas: "Inclui quem teve a reunião registrada como Realizada, pelo campo Situação da reunião ou pela movimentação para uma etapa posterior à reunião, conforme a regra do servidor.",
     contratosFechados: "Inclui quem passou pela etapa final Fechado no histórico considerado.",
   };
-  return [periodo, coorte, `Campanha do núcleo: ${bloco.titulo}.`, agrupamento, criterios[linha.campo] || ""].filter(Boolean).join(" ");
+  return `${escopoDoResumoNucleo(bloco, nome)} ${criterios[linha.campo] || ""}`;
 }
 
 // Valor digitado: grava ao sair do campo ou com Enter.
