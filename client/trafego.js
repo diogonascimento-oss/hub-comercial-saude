@@ -215,7 +215,13 @@ function abrirLeadsDoGrupo(titulo, leads, regra = "") {
   const botaoLink = $("btnLinkLeads");
   if (botaoLink) botaoLink.onclick = copiarLinkDoDrilldown;
   const botaoCriterio = $("btnCriterioLeads");
-  if (botaoCriterio) botaoCriterio.onclick = () => $("regraDosLeads").classList.toggle("hidden");
+  if (botaoCriterio) {
+    botaoCriterio.textContent = "Ver critério";
+    botaoCriterio.onclick = () => {
+      const oculto = $("regraDosLeads").classList.toggle("hidden");
+      botaoCriterio.textContent = oculto ? "Ver critério" : "Ocultar critério";
+    };
+  }
   $("colunasDaLista").classList.add("hidden");
   renderizarListaAberta();
   abrirDialogo("modalLeads");
@@ -424,7 +430,7 @@ function renderizarBarrasDeGrupos(container, lista, limite = 12, tipo = "todos",
       .join("")}</div>`;
   container.querySelectorAll("button[data-indice]").forEach((botao) => {
     const g = grupos[Number(botao.dataset.indice)];
-    botao.addEventListener("click", () => abrirLeadsDoGrupo(g.grupo, g.leads, criterioDoTrafego(tipo, dimensao)));
+    botao.addEventListener("click", () => abrirLeadsDoGrupo(g.grupo, g.leads, criterioDoTrafego(tipo, dimensao + ": " + g.grupo)));
   });
 }
 
@@ -494,7 +500,7 @@ function renderizarEngajamento(idDoContainer, lista, limite, modo, dimensao = "g
     circulo.addEventListener("click", () => {
       const g = grupos[Number(circulo.dataset.serie)];
       const ponto = g.pontos[Number(circulo.dataset.ponto)];
-      abrirLeadsDoGrupo(`${g.grupo}: ${ponto.etapa}`, ponto.leads, criterioDoTrafego("etapa", g.grupo));
+      abrirLeadsDoGrupo(`${g.grupo}: ${ponto.etapa}`, ponto.leads, criterioDoTrafego("etapa", dimensao + ": " + g.grupo));
     });
   });
 }
@@ -546,7 +552,7 @@ function renderizarGraficoDeCusto(container, grupos) {
   container.querySelectorAll("g[data-grupo]").forEach((el) => {
     const g = grupos[Number(el.dataset.grupo)];
     const s = SERIES[Number(el.dataset.serie)];
-    el.addEventListener("click", () => abrirLeadsDoGrupo(`${g.grupo}: ${s.leads === "leads" ? "todos os leads" : "qualificados"}`, g[s.leads] || [], criterioDoTrafego(s.leads === "leads" ? "todos" : "qualificados", g.grupo)));
+    el.addEventListener("click", () => abrirLeadsDoGrupo(`${g.grupo}: ${s.leads === "leads" ? "todos os leads" : "qualificados"}`, g[s.leads] || [], criterioDoTrafego(s.leads === "leads" ? "todos" : "qualificados", dimensao + ": " + g.grupo)));
   });
 }
 
@@ -634,7 +640,7 @@ function renderizarTabelaPorCampanha(a) {
   tabela.querySelectorAll("button[data-campanha]").forEach((botao) => {
     const g = grupos[Number(botao.dataset.campanha)];
     const c = COLUNAS_POR_CAMPANHA[Number(botao.dataset.coluna)];
-    botao.addEventListener("click", () => abrirLeadsDoGrupo(`${g.grupo}: ${c.titulo}`, g[c.lista] || [], criterioDoTrafego(c.lista === "leads" ? "todos" : c.lista === "leadsQualificados" ? "qualificados" : c.lista === "leadsReuniao" ? "reuniao" : c.lista === "leadsRealizadas" ? "realizada" : "fechado", g.grupo)));
+    botao.addEventListener("click", () => abrirLeadsDoGrupo(`${g.grupo}: ${c.titulo}`, g[c.lista] || [], criterioDoTrafego(c.lista === "leads" ? "todos" : c.lista === "leadsQualificados" ? "qualificados" : c.lista === "leadsReuniao" ? "reuniao" : c.lista === "leadsRealizadas" ? "realizada" : "fechado", "campanha do Meta: " + g.grupo)));
   });
   $("rodapePorCampanha").textContent = !inv.configurado
     ? "Investido: aparece quando a integração com o Meta estiver configurada (token de acesso no servidor)."
@@ -672,7 +678,7 @@ function renderizarTrafego() {
   renderizarGrupo("tabelaConjuntoPorRegiao", a.conjuntoPorRegiao, "modoConjuntoPorRegiao", 12, "conjunto de anúncios e região");
 
   renderizarBarrasDeGrupos($("graficoConjunto"), a.porConjunto, 12, "todos", "conjunto de anúncios");
-  if ($("modoEstado").value === "mapa") renderizarMapaDoBrasil($("graficoEstado"), a.porEstado, (g) => abrirLeadsDoGrupo(g.grupo, g.leads, criterioDoTrafego("todos", "estado")));
+  if ($("modoEstado").value === "mapa") renderizarMapaDoBrasil($("graficoEstado"), a.porEstado, (g) => abrirLeadsDoGrupo(g.grupo, g.leads, criterioDoTrafego("todos", "estado: " + g.grupo)));
   else renderizarBarrasDeGrupos($("graficoEstado"), a.porEstado, 12, "todos", "estado");
 
   const limite = (id) => Math.min(Math.max(Number($(id).value) || 5, 1), 12);
