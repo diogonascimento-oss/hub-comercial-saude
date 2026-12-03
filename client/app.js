@@ -629,7 +629,11 @@ function renderizarEvolucao() {
     const leads = dados.listas.leadsPorEtapa
         .filter((l) => l.etapas.includes(etapa.chave) && (serie.campanha === "TODAS" || l.campanha === serie.campanha))
         .map((l) => ({ leadId: l.id, nome: l.nome, telefone: l.telefone, etapaMaisAvancada: `${l.campanha} · ${situacaoAtual(l)}` }));
-    abrirLeadsDoGrupo(`${serie.nome}: entraram em ${etapa.nome}`, leads);
+    abrirLeadsDoGrupo(
+      `${serie.nome}: entraram em ${etapa.nome}`,
+      leads,
+      `Inclui leads que passaram pela etapa "${etapa.nome}" dentro do período selecionado, conforme o histórico de movimentações do funil. A série representa ${serie.nome}. O filtro de campanha selecionado no painel também é aplicado.`,
+    );
   };
   const fecharEscolha = () => {
     container.querySelector(".escolha-evolucao")?.remove();
