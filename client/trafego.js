@@ -249,6 +249,21 @@ function copiarLinkDoDrilldown() {
   );
 }
 
+let filtrosDoLinkAplicados = false;
+function aplicarFiltrosDoDrilldown() {
+  if (filtrosDoLinkAplicados) return;
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("drilldown") !== "1") return;
+  const inicio = params.get("inicio"), fim = params.get("fim");
+  if (/^\d{4}-\d{2}-\d{2}$/.test(inicio || "") && /^\d{4}-\d{2}-\d{2}$/.test(fim || "") && fim >= inicio) {
+    $("dataInicio").value = inicio;
+    $("dataFim").value = fim;
+  }
+  if (params.has("apenasNovos")) $("apenasNovos").checked = params.get("apenasNovos") === "true";
+  if (params.has("campanha")) campanhaSelecionada = params.get("campanha");
+  filtrosDoLinkAplicados = true;
+}
+
 let restaurandoDrilldown = false;
 async function restaurarDrilldownDaUrl() {
   const params = new URLSearchParams(window.location.search);
@@ -344,7 +359,7 @@ $("btnHtmlLeads").addEventListener("click", async () => {
 
 // --- Listas e gráficos de grupos ------------------------------------------------
 
-function renderizarListaDeGrupos(container, lista, limite = 8) {
+function renderizarListaDeGrupos(container, lista, limite = 8, dimensao = "grupo") {
   if (!lista?.length) {
     container.innerHTML = '<p class="text-inkdim">Sem dados no período.</p>';
     return;
@@ -379,7 +394,7 @@ function renderizarListaDeGrupos(container, lista, limite = 8) {
   container.querySelectorAll("button[data-grupo]").forEach((botao) => {
     const g = grupos[Number(botao.dataset.grupo)];
     const c = CONTAGENS[Number(botao.dataset.contagem)];
-    botao.addEventListener("click", () => abrirLeadsDoGrupo(`${g.grupo}: ${c.titulo}`, g[c.lista] || [], criterioDoTrafego(c.lista === "leads" ? "todos" : c.lista === "leadsQualificados" ? "qualificados" : c.lista === "leadsReuniao" ? "reuniao" : "fechado", g.grupo)));
+    botao.addEventListener("click", () => abrirLeadsDoGrupo(`${g.grupo}: ${c.titulo}`, g[c.lista] || [], criterioDoTrafego(c.lista === "leads" ? "todos" : c.lista === "leadsQualificados" ? "qualificados" : c.lista === "leadsReuniao" ? "reuniao" : "fechado", dimensao + ": " + g.grupo)));
   });
 }
 
@@ -413,10 +428,10 @@ function renderizarBarrasDeGrupos(container, lista, limite = 12, tipo = "todos",
   });
 }
 
-function renderizarGrupo(idDoContainer, lista, idDoModo, limite) {
+function renderizarGrupo(idDoContainer, lista, idDoModo, limite, dimensao) {
   const container = $(idDoContainer);
-  if ($(idDoModo).value === "grafico") renderizarBarrasDeGrupos(container, lista);
-  else renderizarListaDeGrupos(container, lista, limite);
+  if ($(idDoModo).value === "grafico") renderizarBarrasDeGrupos(container, lista, 12, "todos", dimensao);
+  else renderizarListaDeGrupos(container, lista, limite, dimensao);
 }
 
 // Engajamento por etapa: uma linha por grupo, com o percentual (ou a
@@ -651,12 +666,12 @@ function renderizarTrafego() {
   } else aviso.classList.add("hidden");
 
   renderizarTabelaPorCampanha(a);
-  renderizarGrupo("tabelaPorConjunto", a.porConjunto, "modoPorConjunto", 8);
-  renderizarGrupo("tabelaPorAnuncio", a.porAnuncio, "modoPorAnuncio", 8);
-  renderizarGrupo("tabelaPorRegiao", a.porRegiao, "modoPorRegiao", 8);
-  renderizarGrupo("tabelaConjuntoPorRegiao", a.conjuntoPorRegiao, "modoConjuntoPorRegiao", 12);
+  renderizarGrupo("tabelaPorConjunto", a.porConjunto, "modoPorConjunto", 8, "conjunto de anúncios");
+  renderizarGrupo("tabelaPorAnuncio", a.porAnuncio, "modoPorAnuncio", 8, "anúncio");
+  renderizarGrupo("tabelaPorRegiao", a.porRegiao, "modoPorRegiao", 8, "região");
+  renderizarGrupo("tabelaConjuntoPorRegiao", a.conjuntoPorRegiao, "modoConjuntoPorRegiao", 12, "conjunto de anúncios e região");
 
-  renderizarBarrasDeGrupos($("graficoConjunto"), a.porConjunto);
+  renderizarBarrasDeGrupos($("graficoConjunto"), a.porConjunto, 12, "todos", "conjunto de anúncios");
   if ($("modoEstado").value === "mapa") renderizarMapaDoBrasil($("graficoEstado"), a.porEstado, (g) => abrirLeadsDoGrupo(g.grupo, g.leads, criterioDoTrafego("todos", "estado")));
   else renderizarBarrasDeGrupos($("graficoEstado"), a.porEstado, 12, "todos", "estado");
 
