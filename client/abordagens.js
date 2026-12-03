@@ -214,10 +214,13 @@ function abrirAbordados() {
     });
   const escolha = $("quemAbordou").value;
   const grupo = !separouAbordagens() || escolha === TODAS ? "a equipe ou a automação" : escolha === VOCE ? "você (estimado)" : "a automação";
+  const sdrSelecionado = $("sdrAbordagens").value || TODOS_OS_SDRS;
+  const filtroSdr = sdrSelecionado === TODOS_OS_SDRS ? "Todos os SDRs." : sdrSelecionado === SEM_SDR ? "Somente leads sem SDR atribuído." : `Somente leads do SDR ${sdrSelecionado}.`;
+  const filtroCampanha = campanhaSelecionada === "TODAS" ? "Todas as campanhas do núcleo." : `Campanha selecionada: ${campanhaSelecionada}.`;
   abrirLeadsDoGrupo(
     `Leads com mensagem (${numero(lista.length)})`,
     lista,
-    `Leads para quem ${grupo} enviou mensagem entre ${dataBrDoDia(abordagens.inicio)} e ${dataBrDoDia(abordagens.fim)}. A etapa mostrada é a de hoje.`,
+    `Leads para quem ${grupo} enviou mensagem entre ${dataBrDoDia(abordagens.inicio)} e ${dataBrDoDia(abordagens.fim)}. ${filtroCampanha} ${filtroSdr} A etapa mostrada é a de hoje.`,
   );
 }
 
@@ -336,7 +339,7 @@ function abrirListaSemAbordagem() {
   abrirLeadsDoGrupo(
     `Leads sem abordagem (${numero(lista.length)})`,
     lista,
-    `Leads criados entre ${dataBrDoDia(leadsSemAbordagem.inicio)} e ${dataBrDoDia(leadsSemAbordagem.fim)} que não têm mensagem de saída registrada desde a criação. Mensagens da equipe e da automação são consideradas abordagens. Leads atualmente em Desqualificado foram excluídos.`,
+    `Leads criados entre ${dataBrDoDia(leadsSemAbordagem.inicio)} e ${dataBrDoDia(leadsSemAbordagem.fim)} que não têm mensagem de saída registrada desde a criação. Mensagens da equipe e da automação são consideradas abordagens. Leads atualmente em Desqualificado foram excluídos. ${campanhaSelecionada === "TODAS" ? "Todas as campanhas do núcleo." : `Campanha selecionada: ${campanhaSelecionada}.`} ${$("sdrSemAbordagem").value === TODOS_OS_SDRS ? "Todos os SDRs." : $("sdrSemAbordagem").value === SEM_SDR ? "Somente leads sem SDR atribuído." : `Somente leads do SDR ${$("sdrSemAbordagem").value}.`}`,
   );
 }
 
