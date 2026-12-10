@@ -56,6 +56,24 @@ const COLUNAS_PRE_QUALIFICACAO = [
     filtro: (l) => l.preEmTriagem,
     regra: () => "Pré-qualificados que a equipe ainda não qualificou nem descartou: continuam em Contato Inicial, Contato Iniciado ou Em Qualificação.",
   },
+  {
+    titulo: "Evoluíram",
+    campo: "preQualificadosQueEvoluiram",
+    filtro: (l) => l.evoluiuDepoisDaPre,
+    regra: () => "Pré-qualificados que avançaram além das etapas iniciais e estão hoje em agendamento, agendados, reunião realizada, Protocolo Farmer, reaquecimento ou fechado. Quem terminou como desqualificado ou sem interesse fica nas colunas próprias.",
+  },
+  {
+    titulo: "Desqualificados",
+    campo: "preQualificadosDesqualificados",
+    filtro: (l) => l.desqualificadoDepoisDaPre,
+    regra: () => "Pré-qualificados que hoje estão na etapa Desqualificado e cujo motivo de perda não está classificado como Sem interesse.",
+  },
+  {
+    titulo: "Sem interesse",
+    campo: "preQualificadosSemInteresse",
+    filtro: (l) => l.semInteresseDepoisDaPre,
+    regra: () => "Pré-qualificados que hoje estão na etapa Desqualificado e cujo motivo de perda está classificado pelo painel como Sem interesse.",
+  },
 ];
 
 const ROTULO_DO_RESUMO = {
