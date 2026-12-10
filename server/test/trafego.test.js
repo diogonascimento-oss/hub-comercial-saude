@@ -18,7 +18,7 @@ function cenario() {
     lead(3, "Sudeste", "AD 02", "5511999990003"),
     lead(4, "", "", "123"), // sem origem e com telefone fora do padrão
     lead(5, "Sudeste", "AD 02", "5521999990005", { criadoEm: DE - 500 }), // criado antes do período
-    lead(6, "Sudeste", "AD 03", "5521999990006", { etapa: "LEAD_QUALIFICADO" }), // criado no período, mas fora de Contato Inicial
+    lead(6, "Sudeste", "AD 03", "5521999990006", { etapa: "EM_AGENDAMENTO" }), // criado no período, mas fora de Contato Inicial
   ];
   const eventos = [
     ev(1, "CONTATO_INICIAL", "CONTATO_INICIADO", 100), ev(1, "CONTATO_INICIADO", "EM_QUALIFICACAO", 200),
@@ -27,6 +27,7 @@ function cenario() {
     ev(2, "CONTATO_INICIAL", "CONTATO_INICIADO", 100),
     ev(3, "CONTATO_INICIAL", "CONTATO_INICIADO", 100), ev(3, "CONTATO_INICIADO", "EM_QUALIFICACAO", 200), ev(3, "EM_QUALIFICACAO", "EM_AGENDAMENTO", 300),
     ev(5, "EM_AGENDAMENTO", "AGENDADO", 100),
+    ev(6, "LEAD_QUALIFICADO", "EM_AGENDAMENTO", 350),
   ];
   const eventosPorLead = new Map();
   for (const e of eventos) eventosPorLead.set(e.leadId, [...(eventosPorLead.get(e.leadId) || []), e]);
