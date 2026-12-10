@@ -50,8 +50,8 @@ function criterioDoTrafego(tipo, agrupamento = "") {
   const { inicio, fim } = periodoDoFiltro();
   const periodo = inicio && fim ? `Período: ${dataBR(inicio)} a ${dataBR(fim)}.` : "Período conforme os filtros do painel.";
   const coorte = $("apenasNovos").checked
-    ? "Entram somente leads criados dentro do período. As movimentações desses leads são acompanhadas até hoje, inclusive as posteriores ao fim do período."
-    : "Entram leads criados no período ou que tiveram movimentação de etapa no período. Os marcos do funil são calculados a partir das movimentações consideradas nessa consulta.";
+    ? "Entram somente contatos novos, criados no período e cuja etapa de entrada foi Contato Inicial. As movimentações desses leads são acompanhadas até hoje."
+    : "Entram contatos novos criados em Contato Inicial, leads criados no período em outras etapas e leads antigos com movimentação de etapa no período. As duas últimas categorias não são contatos novos.";
   const campanha = campanhaSelecionada && campanhaSelecionada !== "TODAS"
     ? `Campanha do núcleo selecionada: ${campanhaSelecionada}.`
     : "Escopo: todas as campanhas do núcleo.";
@@ -593,8 +593,8 @@ function renderizarTabelaPorCampanha(a) {
   const grupos = a.porCampanhaMeta || [];
   const tabela = $("tabelaPorCampanha");
   $("notaPorCampanha").textContent = $("apenasNovos").checked
-    ? "Leads que chegaram no período, acompanhados até hoje: tudo o que aconteceu com eles depois conta aqui."
-    : "Todos os leads com movimentação no período, inclusive os que chegaram antes.";
+    ? "Contatos novos criados em Contato Inicial no período, acompanhados até hoje."
+    : "Contatos novos, leads criados em outras etapas e leads antigos movimentados no período aparecem no total, mas são categorias distintas.";
   if (!grupos.length) {
     tabela.innerHTML = '<tbody><tr><td class="text-inkdim">Sem leads no período.</td></tr></tbody>';
     $("rodapePorCampanha").textContent = "";
