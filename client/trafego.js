@@ -654,9 +654,28 @@ function renderizarTrafego() {
   if (!a) return;
   $("totalLeadsTrafego").textContent = numero(a.totalLeads);
   // Os rótulos dizem o que está sendo contado em cada modo.
-  $("rotuloLeadsTrafego").textContent = a.apenasNovos ? "Leads que chegaram no período" : "Leads com movimentação no período";
-  $("rotuloQualificadosTrafego").textContent = a.apenasNovos ? "Desses, qualificados até hoje" : "Qualificados no período";
+  $("rotuloLeadsTrafego").textContent = a.apenasNovos ? "Contatos novos em Contato Inicial" : "Leads criados ou movimentados no período";
+  $("rotuloQualificadosTrafego").textContent = a.apenasNovos ? "Desses, qualificados até hoje" : "Qualificados entre esses leads";
   $("totalQualificadosTrafego").textContent = numero(a.totalQualificados);
+
+  const composicao = $("composicaoLeadsTrafego");
+  if (composicao) {
+    const itens = [
+      ["totalNovosContatos", "leadsNovosContatos", "Contatos novos em Contato Inicial"],
+      ["totalCriadosEmOutraEtapa", "leadsCriadosEmOutraEtapa", "Criados em outra etapa, não são novos contatos"],
+      ["totalAntigosMovimentados", "leadsAntigosMovimentados", "Leads antigos movimentados no período"],
+      ["totalMovimentadosSemDataCriacao", "leadsMovimentadosSemDataCriacao", "Movimentados sem data de criação disponível"],
+    ];
+    composicao.innerHTML = a.apenasNovos ? "" : "Composição do total: " + itens
+      .filter(([campo]) => Number(a[campo]) > 0)
+      .map(([campo, lista, rotulo]) => `<button type="button" data-coorte="${lista}" class="underline decoration-dotted underline-offset-2 hover:text-goldbright">${numero(a[campo])} ${rotulo}</button>`)
+      .join('<span aria-hidden="true"> · </span>');
+    composicao.classList.toggle("hidden", a.apenasNovos || !itens.some(([campo]) => Number(a[campo]) > 0));
+    composicao.querySelectorAll("button[data-coorte]").forEach((botao) => {
+      const lista = a[botao.dataset.coorte] || [];
+      botao.addEventListener("click", () => abrirLeadsDoGrupo(botao.textContent, lista, criterioDoTrafego("todos")));
+    });
+  }
 
   const aviso = $("avisoSemOrigem");
   const avisos = [];
