@@ -161,6 +161,17 @@ test("Reajuste: contagens por anúncio e total", () => {
   assert.equal(bloco.total.qualificadosPelaEquipe, 1);
   // Pré-qualificados esperando contato: o 1. O 2 já foi qualificado e o 8 descartado.
   assert.equal(bloco.total.preQualificadosEmTriagem, 1);
+  assert.equal(bloco.total.preQualificadosQueEvoluiram, 1);
+  assert.equal(bloco.total.preQualificadosDesqualificados, 1);
+  assert.equal(bloco.total.preQualificadosSemInteresse, 0);
+
+  const comSemInteresse = cenarioRea();
+  comSemInteresse.consolidados = comSemInteresse.consolidados.map((l) =>
+    l.leadId === 8 ? { ...l, situacaoDeHoje: "semInteresse" } : l,
+  );
+  const resumoComSemInteresse = analisarPreQualificacao(comSemInteresse).campanhas[0].total;
+  assert.equal(resumoComSemInteresse.preQualificadosDesqualificados, 0);
+  assert.equal(resumoComSemInteresse.preQualificadosSemInteresse, 1);
 
   const porNome = Object.fromEntries(bloco.grupos.map((g) => [g.grupo, g]));
   assert.equal(porNome["REA R1"].preQualificados, 2);
