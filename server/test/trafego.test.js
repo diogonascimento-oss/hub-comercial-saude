@@ -18,6 +18,7 @@ function cenario() {
     lead(3, "Sudeste", "AD 02", "5511999990003"),
     lead(4, "", "", "123"), // sem origem e com telefone fora do padrão
     lead(5, "Sudeste", "AD 02", "5521999990005", { criadoEm: DE - 500 }), // criado antes do período
+    lead(6, "Sudeste", "AD 03", "5521999990006", { etapa: "LEAD_QUALIFICADO" }), // criado no período, mas fora de Contato Inicial
   ];
   const eventos = [
     ev(1, "CONTATO_INICIAL", "CONTATO_INICIADO", 100), ev(1, "CONTATO_INICIADO", "EM_QUALIFICACAO", 200),
@@ -35,6 +36,9 @@ function cenario() {
 test("somente leads criados no período", () => {
   const a = analisarTrafego({ ...cenario(), apenasNovos: true });
   assert.equal(a.totalLeads, 4);
+  assert.equal(a.totalNovosContatos, 4);
+  assert.equal(a.totalCriadosEmOutraEtapa, 0);
+  assert.equal(a.totalAntigosMovimentados, 0);
   assert.equal(a.totalQualificados, 2); // 1 e o 3, que pulou a coluna
   assert.equal(a.totalReuniao, 1);
   assert.equal(a.totalContratoFechado, 1);
@@ -47,10 +51,23 @@ test("somente leads criados no período", () => {
   assert.deepEqual(engajamento.pontos.map((p) => p.quantidade), [2, 1, 1, 1, 1]);
 });
 
-test("com todos os leads movimentados, entra o lead antigo", () => {
+test("modo ampliado separa contatos novos, criados em outra etapa e leads antigos movimentados", () => {
   const a = analisarTrafego({ ...cenario(), apenasNovos: false });
-  assert.equal(a.totalLeads, 5);
+  assert.equal(a.totalLeads, 6);
+  assert.equal(a.totalNovosContatos, 4);
+  assert.equal(a.totalCriadosEmOutraEtapa, 1);
+  assert.equal(a.totalAntigosMovimentados, 1);
+  assert.deepEqual(a.leadsNovosContatos.map((l) => l.leadId).sort(), [1, 2, 3, 4]);
+  assert.deepEqual(a.leadsCriadosEmOutraEtapa.map((l) => l.leadId), [6]);
+  assert.deepEqual(a.leadsAntigosMovimentados.map((l) => l.leadId), [5]);
   assert.equal(a.totalReuniao, 2);
+});
+
+test("lead criado em outra etapa não entra na contagem de contatos novos", () => {
+  const dados = cenario();
+  const a = analisarTrafego({ ...dados, apenasNovos: true });
+  assert.equal(a.totalLeads, 4);
+  assert.ok(!a.leadsNovosContatos.some((l) => l.leadId === 6));
 });
 
 test("custo: orçamento diário vezes os dias da semana", () => {
