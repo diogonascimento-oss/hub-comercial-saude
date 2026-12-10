@@ -269,6 +269,9 @@ function resumir(registros) {
     // Pré-qualificados que a equipe ainda não qualificou nem descartou: a fila
     // de leads bons esperando contato.
     preQualificadosEmTriagem: registros.filter((r) => r.preEmTriagem).length,
+    preQualificadosQueEvoluiram: registros.filter((r) => r.evoluiuDepoisDaPre).length,
+    preQualificadosDesqualificados: registros.filter((r) => r.desqualificadoDepoisDaPre).length,
+    preQualificadosSemInteresse: registros.filter((r) => r.semInteresseDepoisDaPre).length,
     leads: registros,
   };
 }
@@ -308,6 +311,9 @@ export function analisarPreQualificacao({ consolidados, leads, definicoes, agrup
         marcaPre: c.marcaPre || "",
         qualificadoPelaEquipe: Boolean(c.qualificado),
         preEmTriagem: a.situacao === "preQualificado" && !c.qualificado && c.situacaoDeHoje === "emAndamento",
+        evoluiuDepoisDaPre: a.situacao === "preQualificado" && !["emAndamento", "desqualificado", "semInteresse"].includes(c.situacaoDeHoje),
+        desqualificadoDepoisDaPre: a.situacao === "preQualificado" && c.situacaoDeHoje === "desqualificado",
+        semInteresseDepoisDaPre: a.situacao === "preQualificado" && c.situacaoDeHoje === "semInteresse",
         _grupo: chaveDoGrupo(c) || SEM_VALOR,
         _complementares: a.complementares,
       };
