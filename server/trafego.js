@@ -61,15 +61,23 @@ const umaCasa = (numerador, denominador) => (denominador ? Math.round((numerador
 const doisDecimais = (valor) => Math.round(valor * 100) / 100;
 
 // Um registro por lead com atividade no período: etapas por que passou e
-// dados de origem. Com apenasNovos, ficam só os leads criados no período, que
-// é a definição de "leads gerados pela campanha".
+// dados de origem. Contato novo exige criação no período com entrada em
+// CONTATO_INICIAL. Leads criados em outras etapas e leads antigos movimentados
+// aparecem apenas no modo ampliado, em categorias separadas.
 export function consolidarLeads({ leads, eventosPorLead, deTs, ateTs, apenasNovos = false }) {
   const consolidados = [];
   for (const lead of leads) {
     const eventos = eventosPorLead.get(lead.id) || [];
     const criadoNoPeriodo = Boolean(lead.criadoEm) && lead.criadoEm >= deTs && lead.criadoEm <= ateTs;
     if (!eventos.length && !criadoNoPeriodo) continue;
-    if (apenasNovos && !criadoNoPeriodo) continue;
+    // Para leads criados no período, a primeira etapa de origem registrada
+    // revela em qual etapa o lead entrou. Sem movimentação, vale a etapa atual.
+    const etapaDeEntrada = eventos[0]?.de || lead.etapa;
+    const novoContato = criadoNoPeriodo && etapaDeEntrada === "CONTATO_INICIAL";
+    const criadoEmOutraEtapa = criadoNoPeriodo && !novoContato;
+    const antigoMovimentado = Boolean(lead.criadoEm) && lead.criadoEm < deTs && eventos.length > 0;
+    const movimentadoSemDataCriacao = !lead.criadoEm && eventos.length > 0;
+    if (apenasNovos && !novoContato) continue;
 
     const etapasVisitadas = new Set();
     let qualificado = false;
@@ -100,6 +108,10 @@ export function consolidarLeads({ leads, eventosPorLead, deTs, ateTs, apenasNovo
     consolidados.push({
       leadId: lead.id,
       nome: lead.nome,
+      novoContato,
+      criadoEmOutraEtapa,
+      antigoMovimentado,
+      movimentadoSemDataCriacao,
       telefone: lead.telefone,
       campanha: lead.campanha,
       campanhaMeta: lead.origem?.campanhaMeta || (semRastreio ? ROTULO_SEM_RASTREIO_DE_ANUNCIO : ""),
@@ -236,6 +248,14 @@ export function analisarTrafego(parametros) {
 
   return {
     totalLeads: leads.length,
+    totalNovosContatos: leads.filter((l) => l.novoContato).length,
+    totalCriadosEmOutraEtapa: leads.filter((l) => l.criadoEmOutraEtapa).length,
+    totalAntigosMovimentados: leads.filter((l) => l.antigoMovimentado).length,
+    totalMovimentadosSemDataCriacao: leads.filter((l) => l.movimentadoSemDataCriacao).length,
+    leadsNovosContatos: leads.filter((l) => l.novoContato).map(resumoDoLead),
+    leadsCriadosEmOutraEtapa: leads.filter((l) => l.criadoEmOutraEtapa).map(resumoDoLead),
+    leadsAntigosMovimentados: leads.filter((l) => l.antigoMovimentado).map(resumoDoLead),
+    leadsMovimentadosSemDataCriacao: leads.filter((l) => l.movimentadoSemDataCriacao).map(resumoDoLead),
     totalQualificados: somar("qualificados"),
     totalReuniao: somar("reuniao"),
     totalContratoFechado: somar("contratoFechado"),
