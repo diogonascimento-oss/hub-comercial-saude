@@ -435,24 +435,22 @@
         </label>
       </div>
       <div class="grade grid-cols-2">
-        <button id="cartaoLeadsTrafego" class="p-5 text-left bg-[#0f1017] hover:bg-surface2">
+        <button id="cartaoLeadsTrafego" class="p-4 sm:p-5 text-left bg-[#0f1017] hover:bg-surface2">
           <p id="totalLeadsTrafego" class="font-serif text-3xl font-semibold tabular text-goldbright">0</p>
           <p id="rotuloLeadsTrafego" class="rotulo mt-2">Novos leads recebidos</p>
         </button>
-        <button id="cartaoQualificadosTrafego" class="p-5 text-left bg-[#0f1017] hover:bg-surface2">
+        <button id="cartaoQualificadosTrafego" class="p-4 sm:p-5 text-left bg-[#0f1017] hover:bg-surface2">
           <p id="totalQualificadosTrafego" class="font-serif text-3xl font-semibold tabular text-positivo">0</p>
-          <p id="rotuloQualificadosTrafego" class="rotulo mt-2">Qualificados no escopo selecionado</p>
-        </button>
-        <button id="cartaoLeadsAntigosTrafego" class="p-5 text-left bg-[#0f1017] hover:bg-surface2">
-          <p id="totalLeadsAntigosTrafego" class="font-serif text-3xl font-semibold tabular text-goldbright">0</p>
-          <p class="rotulo mt-2">Leads antigos movimentados no período</p>
-        </button>
-        <button id="cartaoTotalLeadsPeriodoTrafego" class="p-5 text-left bg-[#0f1017] hover:bg-surface2">
-          <p id="totalLeadsPeriodoTrafego" class="font-serif text-3xl font-semibold tabular text-ink">0</p>
-          <p class="rotulo mt-2">Total de leads envolvidos no período</p>
+          <p id="rotuloQualificadosTrafego" class="rotulo mt-2">Desses, qualificados até hoje</p>
         </button>
       </div>
-      <p id="composicaoLeadsTrafego" class="hidden mt-2 text-[10px] text-inkdim leading-relaxed"></p>
+      <div id="detalheEscopoTrafego" class="hidden mt-2 border-l-2 border-line pl-3 py-1 text-[11px] text-inkdim">
+        <span class="mr-2">Visão ampliada do período:</span>
+        <button id="cartaoLeadsAntigosTrafego" class="underline decoration-dotted underline-offset-2 hover:text-goldbright"><strong id="totalLeadsAntigosTrafego" class="tabular text-ink">0</strong> leads antigos movimentados</button>
+        <span class="mx-1" aria-hidden="true">·</span>
+        <button id="cartaoTotalLeadsPeriodoTrafego" class="underline decoration-dotted underline-offset-2 hover:text-goldbright"><strong id="totalLeadsPeriodoTrafego" class="tabular text-ink">0</strong> leads envolvidos no total</button>
+      </div>
+      <p id="composicaoLeadsTrafego" class="hidden mt-1 pl-3 text-[10px] text-inkdim leading-relaxed"></p>
       <p id="avisoSemOrigem" class="hidden mt-3 border border-gold/25 bg-gold/5 text-goldbright text-xs px-4 py-2.5"></p>
     </section>
 
