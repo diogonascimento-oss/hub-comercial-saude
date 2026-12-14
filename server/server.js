@@ -1883,8 +1883,9 @@ app.get("/api/analise-trafego", async (req, res) => {
   const periodo = lerPeriodo(req);
   if (!periodo) return res.status(400).json({ error: "Informe inicio e fim no formato AAAA-MM-DD." });
   try {
+    const apenasNovos = req.query.apenasNovos === "true";
     const analise = await calcularAnaliseDeTrafego(periodo, {
-      apenasNovos: req.query.apenasNovos === "true",
+      apenasNovos,
       campanha: req.query.campanha,
     });
     // resumo=1 (mural): só as contagens por estado e por região, sem leads.
@@ -1892,6 +1893,25 @@ app.get("/api/analise-trafego", async (req, res) => {
       const contagens = (lista) => (lista || []).map((g) => ({ grupo: g.grupo, totalLeads: g.totalLeads }));
       return res.json({ totalLeads: analise.totalLeads, porEstado: contagens(analise.porEstado), porRegiao: contagens(analise.porRegiao) });
     }
+    // Os indicadores de aquisição e de atividade são independentes do filtro.
+    // Quando a tela acompanha só os contatos novos até hoje, calcula-se também
+    // a atividade estrita do período para exibir os leads antigos movimentados
+    // sem misturá-los à contagem de novos leads.
+    const atividade = apenasNovos
+      ? await calcularAnaliseDeTrafego(periodo, { apenasNovos: false, campanha: req.query.campanha })
+      : analise;
+    Object.assign(analise, {
+      totalLeadsNoPeriodo: atividade.totalLeads,
+      totalNovosContatos: atividade.totalNovosContatos,
+      totalCriadosEmOutraEtapa: atividade.totalCriadosEmOutraEtapa,
+      totalAntigosMovimentados: atividade.totalAntigosMovimentados,
+      totalMovimentadosSemDataCriacao: atividade.totalMovimentadosSemDataCriacao,
+      leadsNovosContatos: atividade.leadsNovosContatos,
+      leadsCriadosEmOutraEtapa: atividade.leadsCriadosEmOutraEtapa,
+      leadsAntigosMovimentados: atividade.leadsAntigosMovimentados,
+      leadsMovimentadosSemDataCriacao: atividade.leadsMovimentadosSemDataCriacao,
+      todosOsLeadsNoPeriodo: atividade.todosOsLeads,
+    });
     // Valor investido por campanha, lido do Meta quando o token está
     // configurado. Uma falha do Meta não impede a resposta: o valor fica vazio.
     analise.investimento = { configurado: metaConfigurado(), erro: null };

@@ -128,13 +128,32 @@ export function consolidarLeads({ leads, eventosPorLead, deTs, ateTs, apenasNovo
       motivoPerda: lead.motivoPerda || "",
       marcaPre: lead.marcaPre || "",
       situacaoDeHoje: situacaoDeHoje(lead),
+      // Transições diretas ocorridas dentro do período consultado. São
+      // apresentadas no detalhamento dos leads antigos movimentados.
+      movimentacoesNoPeriodo: eventos
+        .filter((ev) => ev.de && ev.para)
+        .map((ev) => ({ de: nomeDaEtapa(ev.de), para: nomeDaEtapa(ev.para) })),
       localizacao: getLocalizacao(lead.telefone),
     });
   }
   return consolidados;
 }
 
-const resumoDoLead = (l) => ({ leadId: l.leadId, nome: l.nome, marcaPre: l.marcaPre || "", telefone: l.telefone, etapaMaisAvancada: l.etapaMaisAvancada, etapaAtual: l.etapaAtual, motivoPerda: l.motivoPerda, situacaoDeHoje: l.situacaoDeHoje });
+const resumoDoLead = (l) => {
+  const transicoes = (l.movimentacoesNoPeriodo || []).map((m) => `${m.de} → ${m.para}`).join("; ");
+  return {
+    leadId: l.leadId,
+    nome: l.nome,
+    marcaPre: l.marcaPre || "",
+    telefone: l.telefone,
+    etapaMaisAvancada: l.antigoMovimentado && transicoes
+      ? `Movimentações no período: ${transicoes} · Hoje: ${l.etapaAtual}`
+      : l.etapaMaisAvancada,
+    etapaAtual: l.etapaAtual,
+    motivoPerda: l.motivoPerda,
+    situacaoDeHoje: l.situacaoDeHoje,
+  };
+};
 
 // Para cada passo do funil (leads → qualificados → reunião marcada → reunião
 // realizada → contrato), quem chegou a um nível e não ao seguinte, separado
