@@ -676,7 +676,8 @@ function renderizarTrafego() {
       .filter(([campo]) => Number(a[campo]) > 0)
       .map(([campo, lista, rotulo]) => `<button type="button" data-coorte="${lista}" class="underline decoration-dotted underline-offset-2 hover:text-goldbright">${numero(a[campo])} ${rotulo}</button>`)
       .join('<span aria-hidden="true"> · </span>');
-    composicao.classList.toggle("hidden", !itens.some(([campo]) => Number(a[campo]) > 0));
+    composicao.classList.toggle("hidden", a.apenasNovos || !itens.some(([campo]) => Number(a[campo]) > 0));
+    $("detalheEscopoTrafego").classList.toggle("hidden", !!a.apenasNovos);
     composicao.querySelectorAll("button[data-coorte]").forEach((botao) => {
       const lista = a[botao.dataset.coorte] || [];
       botao.addEventListener("click", () => abrirLeadsDoGrupo(botao.textContent, lista, criterioDoTrafego("todos")));
