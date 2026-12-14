@@ -61,6 +61,7 @@ test("modo ampliado separa contatos novos, criados em outra etapa e leads antigo
   assert.deepEqual(a.leadsNovosContatos.map((l) => l.leadId).sort(), [1, 2, 3, 4]);
   assert.deepEqual(a.leadsCriadosEmOutraEtapa.map((l) => l.leadId), [6]);
   assert.deepEqual(a.leadsAntigosMovimentados.map((l) => l.leadId), [5]);
+  assert.match(a.leadsAntigosMovimentados[0].etapaMaisAvancada, /Movimentações no período: .+ → .+ · Hoje:/);
   assert.equal(a.totalReuniao, 2);
 });
 
