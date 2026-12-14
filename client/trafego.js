@@ -58,6 +58,9 @@ function criterioDoTrafego(tipo, agrupamento = "") {
   const grupo = agrupamento ? `Agrupamento: ${agrupamento}. O agrupamento apenas separa os leads por essa dimensão, não altera os critérios de inclusão.` : "";
   const criterios = {
     todos: "Inclui todos os leads pertencentes ao grupo exibido.",
+    novos: "Inclui somente contatos criados no período cuja etapa de entrada foi Contato Inicial.",
+    antigos: "Inclui leads criados antes do início do período que tiveram movimentação de etapa dentro das datas selecionadas.",
+    atividade: "Inclui todos os leads criados ou movimentados dentro das datas selecionadas, independentemente de quando chegaram ao funil.",
     qualificados: "Inclui leads que entraram em Lead Qualificado. Também conta quem avançou diretamente de uma etapa anterior à qualificação para Em Agendamento ou Agendado.",
     reuniao: "Inclui leads que passaram pela etapa Agendado no histórico considerado.",
     realizada: "Inclui leads cuja reunião foi registrada como Realizada. Quando o campo Situação da reunião não está preenchido, o servidor usa a movimentação para uma etapa posterior à reunião como alternativa.",
@@ -652,9 +655,12 @@ function renderizarTabelaPorCampanha(a) {
 function renderizarTrafego() {
   const a = analiseDeTrafego;
   if (!a) return;
-  $("totalLeadsTrafego").textContent = numero(a.totalLeads);
-  // Os rótulos dizem o que está sendo contado em cada modo.
-  $("rotuloLeadsTrafego").textContent = a.apenasNovos ? "Contatos novos em Contato Inicial" : "Leads criados ou movimentados no período";
+  // Aquisição e movimentação são indicadores fixos; o filtro altera apenas
+  // as análises de conversão e o escopo das tabelas abaixo.
+  $("totalLeadsTrafego").textContent = numero(a.totalNovosContatos ?? a.totalLeads);
+  $("rotuloLeadsTrafego").textContent = "Novos leads recebidos";
+  $("totalLeadsAntigosTrafego").textContent = numero(a.totalAntigosMovimentados || 0);
+  $("totalLeadsPeriodoTrafego").textContent = numero(a.totalLeadsNoPeriodo ?? a.totalLeads);
   $("rotuloQualificadosTrafego").textContent = a.apenasNovos ? "Desses, qualificados até hoje" : "Qualificados entre esses leads";
   $("totalQualificadosTrafego").textContent = numero(a.totalQualificados);
 
@@ -666,11 +672,11 @@ function renderizarTrafego() {
       ["totalAntigosMovimentados", "leadsAntigosMovimentados", "Leads antigos movimentados no período"],
       ["totalMovimentadosSemDataCriacao", "leadsMovimentadosSemDataCriacao", "Movimentados sem data de criação disponível"],
     ];
-    composicao.innerHTML = a.apenasNovos ? "" : "Composição do total: " + itens
+    composicao.innerHTML = "Composição do total: " + itens
       .filter(([campo]) => Number(a[campo]) > 0)
       .map(([campo, lista, rotulo]) => `<button type="button" data-coorte="${lista}" class="underline decoration-dotted underline-offset-2 hover:text-goldbright">${numero(a[campo])} ${rotulo}</button>`)
       .join('<span aria-hidden="true"> · </span>');
-    composicao.classList.toggle("hidden", a.apenasNovos || !itens.some(([campo]) => Number(a[campo]) > 0));
+    composicao.classList.toggle("hidden", !itens.some(([campo]) => Number(a[campo]) > 0));
     composicao.querySelectorAll("button[data-coorte]").forEach((botao) => {
       const lista = a[botao.dataset.coorte] || [];
       botao.addEventListener("click", () => abrirLeadsDoGrupo(botao.textContent, lista, criterioDoTrafego("todos")));
@@ -1037,8 +1043,10 @@ for (const id of ["modoPorConjunto", "modoPorAnuncio", "modoPorRegiao", "modoCon
   $(id).addEventListener("change", renderizarTrafego);
 }
 
-$("cartaoLeadsTrafego").addEventListener("click", () => analiseDeTrafego && abrirLeadsDoGrupo("Leads no período", analiseDeTrafego.todosOsLeads, criterioDoTrafego("todos")));
-$("cartaoQualificadosTrafego").addEventListener("click", () => analiseDeTrafego && abrirLeadsDoGrupo("Qualificados no período", analiseDeTrafego.leadsQualificadosTotal, criterioDoTrafego("qualificados")));
+$("cartaoLeadsTrafego").addEventListener("click", () => analiseDeTrafego && abrirLeadsDoGrupo("Novos leads recebidos", analiseDeTrafego.leadsNovosContatos || [], criterioDoTrafego("novos")));
+$("cartaoQualificadosTrafego").addEventListener("click", () => analiseDeTrafego && abrirLeadsDoGrupo("Qualificados no escopo selecionado", analiseDeTrafego.leadsQualificadosTotal, criterioDoTrafego("qualificados")));
+$("cartaoLeadsAntigosTrafego").addEventListener("click", () => analiseDeTrafego && abrirLeadsDoGrupo("Leads antigos movimentados no período", analiseDeTrafego.leadsAntigosMovimentados || [], criterioDoTrafego("antigos")));
+$("cartaoTotalLeadsPeriodoTrafego").addEventListener("click", () => analiseDeTrafego && abrirLeadsDoGrupo("Total de leads envolvidos no período", analiseDeTrafego.todosOsLeadsNoPeriodo || [], criterioDoTrafego("atividade")));
 
 $("btnSalvarSemana").addEventListener("click", salvarSemanaDoFiltro);
 $("btnSomarSemanas").addEventListener("click", somarSemanas);
