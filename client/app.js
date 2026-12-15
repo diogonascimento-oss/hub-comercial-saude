@@ -922,15 +922,20 @@ const COLUNAS_POR_PAPEL = {
 
 function renderizarPorPessoa() {
   const porPessoa = escopo().porPessoa || {};
+  const ocultarZerados = $("ocultarResponsaveisZerados")?.checked ?? false;
   $("porPessoa").innerHTML = (dados.papeis || [])
     .map((papel) => {
       const pessoas = porPessoa[papel.chave] || [];
       const colunas = COLUNAS_POR_PAPEL[papel.chave];
+      const pessoasVisiveis = ocultarZerados
+        ? pessoas.filter((pessoa) => colunas.some(([, chave]) => Number(pessoa[chave]) > 0))
+        : pessoas;
       const corpo = pessoas.length
-        ? `<div class="overflow-x-auto"><table class="w-full text-xs ${colunas.length > 4 ? "min-w-[640px]" : ""}">
-            <thead><tr class="text-inkfaint text-[10px] text-left"><th class="font-normal pb-1.5">Nome</th>${colunas.map(([rotulo]) => `<th class="font-normal pb-1.5 text-right">${rotulo}</th>`).join("")}</tr></thead>
-            <tbody>${pessoas
-              .map((pessoa) => `<tr class="border-t border-line"><td class="py-1.5 truncate max-w-[140px]"><button type="button" data-papel="${esc(papel.chave)}" data-pessoa="${esc(pessoa.nome)}" title="Ver todos os leads de ${esc(pessoa.nome)}" class="text-ink hover:text-goldbright underline decoration-dotted underline-offset-2 text-left truncate max-w-full">${esc(pessoa.nome)}</button></td>${colunas
+        ? pessoasVisiveis.length
+          ? `<div class="overflow-x-auto"><table class="w-full text-xs ${colunas.length > 4 ? "min-w-[720px]" : ""}">
+            <thead><tr class="text-inkfaint text-[10px] text-left"><th class="font-normal pb-1.5">Nome</th><th class="font-normal pb-1.5 text-right">Leads na base</th>${colunas.map(([rotulo]) => `<th class="font-normal pb-1.5 text-right">${rotulo}</th>`).join("")}</tr></thead>
+            <tbody>${pessoasVisiveis
+              .map((pessoa) => `<tr class="border-t border-line"><td class="py-1.5 truncate max-w-[140px]"><button type="button" data-papel="${esc(papel.chave)}" data-pessoa="${esc(pessoa.nome)}" title="Ver todos os leads de ${esc(pessoa.nome)}" class="text-ink hover:text-goldbright underline decoration-dotted underline-offset-2 text-left truncate max-w-full">${esc(pessoa.nome)}</button></td><td class="py-1.5 text-right tabular text-ink">${numero(pessoa.leadsNaBase)}</td>${colunas
                 .map(([, chave, formato]) =>
                   formato === "%"
                     ? `<td class="py-1.5 text-right tabular ${classeDaTaxa(pessoa[chave])}">${percentual(pessoa[chave])}</td>`
@@ -941,6 +946,7 @@ function renderizarPorPessoa() {
                 .join("")}</tr>`)
               .join("")}</tbody>
           </table></div>`
+          : `<p class="text-xs text-inkdim">Nenhum responsável teve movimentação nos indicadores deste período. Desmarque “Ocultar responsáveis zerados” para exibir todos.</p>`
         : `<p class="text-xs text-inkdim">Campo "${esc(papel.rotulo)} responsável" ainda não preenchido nos leads.</p>`;
       return `<div class="bg-bg p-5 min-w-0 ${papel.chave === "sdr" ? "lg:col-span-2" : ""}"><p class="rotulo mb-3">${esc(papel.rotulo)}</p>${corpo}</div>`;
     })
@@ -1445,6 +1451,8 @@ function abrirIndicadorDaPessoa(papel, nome, indicador) {
     .map((l) => ({ leadId: l.id, nome: l.nome, telefone: l.telefone, etapaMaisAvancada: `${l.campanha} · ${situacaoAtual(l)}` }));
   abrirLeadsDoGrupo(`${titulo} · ${rotulo} ${nome}`, leads, regraComEscopoDoPainel(`${regra} Aqui, só os leads com "${nome}" no campo "${rotulo} responsável".`));
 }
+
+$("ocultarResponsaveisZerados").addEventListener("change", () => dados && renderizarPorPessoa());
 
 $("porPessoa").addEventListener("click", (e) => {
   const numeroDaPessoa = e.target.closest("button[data-indicador-pessoa]");
