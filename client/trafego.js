@@ -166,8 +166,9 @@ function renderizarListaAberta() {
   $("regraDosLeads").classList.add("hidden");
   // Com colunas a mais, a janela se alarga e a lista vira tabela.
   const caixa = $("modalLeads").firstElementChild;
-  caixa.classList.toggle("max-w-lg", padrao);
-  caixa.classList.toggle("max-w-5xl", !padrao);
+  caixa.classList.toggle("max-w-4xl", padrao);
+  caixa.classList.toggle("max-w-7xl", !padrao);
+  caixa.classList.add("w-full", "min-h-0", "overflow-hidden");
   if (!leads.length) {
     $("corpoLeadsDoGrupo").innerHTML = '<p class="text-inkdim">Nenhum lead neste grupo.</p>';
   } else if (padrao) {
