@@ -702,11 +702,11 @@
   </div>
 
   <!-- Leads de um grupo -->
-  <div id="modalLeads" class="hidden fixed inset-0 z-[60] bg-black/70 items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="tituloLeads">
-    <div class="bg-surface border border-line w-full max-w-lg max-h-[80vh] flex flex-col">
-      <div class="p-4 border-b border-line flex items-center justify-between gap-3">
-        <h3 id="tituloLeads" class="font-serif text-sm font-semibold text-ink"></h3>
-        <div class="flex items-center gap-2 shrink-0">
+  <div id="modalLeads" class="hidden fixed inset-0 z-[60] bg-black/70 items-center justify-center p-2 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="tituloLeads">
+    <div class="bg-surface border border-line w-full max-w-4xl max-h-[88vh] min-h-0 flex flex-col overflow-hidden">
+      <div class="p-3 sm:p-4 border-b border-line flex flex-wrap items-center justify-between gap-2">
+        <h3 id="tituloLeads" class="font-serif text-sm font-semibold text-ink min-w-0 flex-1 basis-full sm:basis-auto break-words"></h3>
+        <div class="flex items-center justify-end gap-1.5 flex-wrap max-w-full">
           <button id="btnLinkLeads" type="button" class="border border-line hover:border-gold/60 text-inkdim hover:text-ink text-[11px] font-semibold px-3 py-1">Copiar link</button>
           <button id="btnCriterioLeads" type="button" class="border border-line hover:border-gold/60 text-inkdim hover:text-ink text-[11px] font-semibold px-3 py-1">Ver critério</button>
           <button id="btnColunasLeads" type="button" class="border border-line hover:border-gold/60 text-inkdim hover:text-ink text-[11px] font-semibold px-3 py-1">Colunas</button>
@@ -717,7 +717,7 @@
       </div>
       <div id="colunasDaLista" class="hidden px-4 py-3 border-b border-line bg-bg"></div>
       <p id="regraDosLeads" class="hidden px-4 pt-3 text-[11px] text-inkdim leading-relaxed"></p>
-      <div id="corpoLeadsDoGrupo" class="p-4 rolagem text-xs"></div>
+      <div id="corpoLeadsDoGrupo" class="p-3 sm:p-4 rolagem text-xs min-h-0 overflow-x-auto"></div>
     </div>
   </div>
 
